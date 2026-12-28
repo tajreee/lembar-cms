@@ -4,12 +4,6 @@
 
 Panel saat ini mengikuti halaman **v2 Desktop 1280**, **v2 Ponsel 390**, dan **v2 Komponen** dalam [Lembar.figcraft](Lembar.figcraft). Bagian setelah ini menjelaskan versi pertama, yang tetap tersimpan sebagai arsip pada halaman **Desktop · 1280** dan **Ponsel · 390**.
 
-| Layar | Ekspor |
-| --- | --- |
-| Artikel | [Desktop](bukti/v2-desktop-artikel.png) |
-| Sunting artikel | [Terang](bukti/v2-desktop-editor.png) · [Gelap](bukti/v2-desktop-editor-gelap.png) · [Ponsel](bukti/v2-ponsel-editor.png) |
-| Dashboard | [Desktop](bukti/v2-desktop-dashboard.png) |
-
 Gaya visual mengambil identitas situs portofolio: kertas `#F4EDDD`, tinta `#253B30`, aksen karat `#8A4630`, serta pola raster. Space Grotesk dipakai untuk teks dan DM Mono untuk kode, slug, dan tanggal. Variabel warna **Lembar** memiliki mode **Terang** dan **Gelap**. Sudut memakai 12 px untuk kontrol, 18 px untuk permukaan, dan bentuk pil untuk label status.
 
 FigCraft membutuhkan kedua keluarga font tersebut. Jika belum terpasang, aktifkan pengunduhan melalui **Text → Missing fonts**.
@@ -31,20 +25,6 @@ Pilih frame awal lalu tekan **Shift+Space** untuk membuka pratinjau. Kedua halam
 | Coba masuk kembali | Mulai di frame **Sandi salah**. Pesan berada di bawah kolom sandi. **Masuk** membawa pemilik ke dashboard pada skenario percobaan ulang berhasil. |
 
 Navigasi prototipe memakai data contoh tetap. Entri teks interaktif, autentikasi, transaksi penyimpanan, dan pembacaan API merupakan bagian implementasi aplikasi.
-
-## Bukti tampilan
-
-Ekspor PNG dari frame asli berukuran 1280 × 840 px dan 390 × 844 px.
-
-| Alur | Desktop | Ponsel |
-| --- | --- | --- |
-| Masuk | [Formulir](bukti/desktop-masuk.png) | [Formulir](bukti/ponsel-masuk.png) |
-| Dashboard | [Ringkasan dan sidebar](bukti/desktop-dashboard.png) | [Ringkasan dan navigasi atas](bukti/ponsel-dashboard.png) |
-| Daftar artikel | [Daftar](bukti/desktop-daftar.png) | [Daftar](bukti/ponsel-daftar.png) |
-| Daftar kosong | [Artikel pertama](bukti/desktop-kosong.png) | [Artikel pertama](bukti/ponsel-kosong.png) |
-| Revisi artikel terbit | [Editor visual dan sampul](bukti/desktop-editor.png) | [Editor visual dan sampul](bukti/ponsel-editor.png) · [Pratinjau artikel](bukti/ponsel-pratinjau.png) |
-| Kesalahan kolom | [Judul dan isi](bukti/desktop-validasi.png) | [Judul dan isi](bukti/ponsel-validasi.png) |
-| Simpan gagal | [Revisi tetap terlihat](bukti/desktop-simpan-gagal.png) | [Revisi dan tindakan ulang](bukti/ponsel-simpan-gagal.png) |
 
 ## Catatan implementasi Vue
 
