@@ -461,3 +461,23 @@ test('draf dari AI ditandai di daftar dan editor', async ({ page }, info) => {
   await expect(page.locator('.author-note')).toContainText('Dibuat oleh Claude Duet.')
   await capture(page, info, 'editor-ai')
 })
+
+test('kode, tabel, dan kata panjang tetap di dalam lembar editor', async ({ page }, info) => {
+  const line = 'const hasil = await layanan.kirimPermintaan(alamat, pilihan, tajuk, isi, batasWaktu, percobaanUlang, pencatat, penutup)'
+  const body = ['```js', line, '```', '', '- butir', '', '  ```js', '  ' + line, '  ```', '',
+    '| ' + 'Kolom lebar | '.repeat(14), '|' + '---|'.repeat(14), '| ' + 'isi_panjang | '.repeat(14), '', 'a'.repeat(300)].join('\n')
+  await mockOwner(page, [{ id: 1, title: 'T'.repeat(120), status: 'draft', body_md: body }])
+  await page.goto('/')
+  await login(page)
+  await page.getByRole('button', { name: 'Buka draf' }).click()
+  await page.locator('#body').press('Control+End')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Kode', exact: true }).click()
+  await page.keyboard.insertText(line)
+  const sheet = await page.locator('.composer').boundingBox()
+  for (const block of await page.locator('#body, #body > *, #body li > pre').all()) {
+    const box = await block.boundingBox()
+    expect(box.x + box.width).toBeLessThanOrEqual(sheet.x + sheet.width)
+  }
+  await capture(page, info, 'isi-panjang')
+})
