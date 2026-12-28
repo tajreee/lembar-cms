@@ -43,7 +43,13 @@ Server Linux memerlukan Docker Engine, Compose v2.20 atau lebih baru, Bash, dan 
 2. Jika paket GHCR privat, jalankan `docker login ghcr.io` sebagai pengguna deploy dengan token yang hanya memiliki izin `read:packages`.
 3. Pasang reverse proxy HTTPS di depan `127.0.0.1:8082`. Cookie sesi hanya dikirim melalui HTTPS. Izinkan badan permintaan hingga 32 MB agar artikel bergambar dapat disimpan.
 
-Layanan belum membatasi percobaan masuk. Batasi `POST /api/owner/session` di reverse proxy sebelum membuka panel ke internet, dan gunakan sandi yang panjang.
+Layanan membatasi kegagalan masuk per alamat klien. Reverse proxy harus menambahkan alamat itu di `X-Forwarded-For`. Caddy melakukannya sendiri. Di nginx, tambahkan baris berikut pada blok `location`:
+
+```nginx
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+```
+
+Tanpa baris itu, semua pengunjung dihitung sebagai satu alamat, sehingga tebakan orang lain dapat ikut mengunci pemilik selama 15 menit. Gunakan sandi yang panjang.
 
 Deploy pertama membuat volume `lembar-cms-db` dan berkas `db.env` yang berisi sandi basis data acak. Simpan `db.env` bersama direktori itu. Port PostgreSQL tidak dibuka ke luar container.
 
@@ -54,6 +60,16 @@ read -rs CMS_OWNER_PASSWORD && export CMS_OWNER_PASSWORD
 docker exec -e CMS_OWNER_PASSWORD lembar-cms-cms-1 cms init-owner
 unset CMS_OWNER_PASSWORD
 ```
+
+## Hubungkan AI
+
+Teruskan juga `/mcp` ke layanan ini. Claude memanggil alamat tersebut dari server Anthropic, jadi rute itu harus dapat dicapai dari internet melalui HTTPS di port 443.
+
+1. Di panel, buka **Akses AI** dan buat token.
+2. Di [pengaturan konektor Claude](https://claude.ai/customize/connectors), pilih **Add**, lalu **Add custom connector**. Tempel alamat `https://DOMAIN/mcp` dan pilih **Continue**.
+3. Pada **Request headers**, pilih `authorization` dan isi `Bearer TOKEN`. Pilih **Add**.
+
+Header tidak dapat diubah setelah konektor dibuat. Untuk mengganti token, hapus konektor lalu tambahkan lagi. Untuk Claude Code, panel menampilkan perintah siap salin.
 
 ## Aktifkan deploy
 

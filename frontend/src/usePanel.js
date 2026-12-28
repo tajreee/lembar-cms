@@ -11,6 +11,8 @@ export function usePanel(api = owner) {
   const { id, form, success } = editor.state
   const message = ref('')
   const filter = ref({ text: '', status: '' })
+  const tokens = ref([])
+  const newToken = ref(null) // holds the secret, which the server never sends again
   let resumeEditor = false
 
   async function perform(action, failure) {
@@ -24,6 +26,7 @@ export function usePanel(api = owner) {
       if (error.status === 401 && screen.value !== 'login') {
         resumeEditor = screen.value === 'editor'
         articles.value = []
+        newToken.value = null
         message.value = resumeEditor ? 'Sesi berakhir. Masuk kembali untuk melanjutkan tulisan.' : ''
         screen.value = 'login'
       } else {
@@ -37,6 +40,7 @@ export function usePanel(api = owner) {
   function loadArticles(destination) {
     return perform(async () => {
       articles.value = await api.list()
+      newToken.value = null
       screen.value = destination
     }, 'Daftar artikel belum dapat dimuat. Coba lagi.')
   }
@@ -50,7 +54,10 @@ export function usePanel(api = owner) {
       articles.value = await api.list()
       screen.value = resumeEditor ? 'editor' : 'dashboard'
       resumeEditor = false
-    }, error => error.status === 401 ? 'Sandi salah. Masukkan kembali kata sandi.' : 'Gagal masuk. Periksa koneksi dan coba lagi.')
+    }, error => {
+      if (error.status === 401) return 'Sandi salah. Masukkan kembali kata sandi.'
+      return error.status === 429 && error.detail ? error.detail : 'Gagal masuk. Periksa koneksi dan coba lagi.'
+    })
   }
 
   function edit(article) {
@@ -84,6 +91,29 @@ export function usePanel(api = owner) {
     }, 'Artikel belum dapat dihapus. Coba lagi.')
   }
 
+  function assistants() {
+    return perform(async () => {
+      tokens.value = await api.tokens()
+      newToken.value = null
+      screen.value = 'assistants'
+    }, 'Daftar token belum dapat dimuat. Coba lagi.')
+  }
+
+  function addToken(name) {
+    return perform(async () => {
+      newToken.value = await api.addToken(name)
+      tokens.value = await api.tokens()
+    }, error => error.fields?.name || 'Token belum dapat dibuat. Coba lagi.')
+  }
+
+  function removeToken(tokenId) {
+    return perform(async () => {
+      await api.removeToken(tokenId)
+      if (newToken.value?.id === tokenId) newToken.value = null
+      tokens.value = await api.tokens()
+    }, 'Token belum dapat dicabut. Coba lagi.')
+  }
+
   function logout() {
     return perform(async () => {
       try {
@@ -92,6 +122,7 @@ export function usePanel(api = owner) {
         if (error.status !== 401) throw error
       }
       articles.value = []
+      newToken.value = null
       filter.value = { text: '', status: '' }
       editor.load(null)
       resumeEditor = false
@@ -99,5 +130,5 @@ export function usePanel(api = owner) {
     }, 'Gagal keluar. Coba lagi.')
   }
 
-  return { screen, busy, articles, message, filter, ...editor.state, dashboard, list, login, logout, edit, open, save, remove }
+  return { screen, busy, articles, message, filter, tokens, newToken, ...editor.state, dashboard, list, assistants, addToken, removeToken, login, logout, edit, open, save, remove }
 }

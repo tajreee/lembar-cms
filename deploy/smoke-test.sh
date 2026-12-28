@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks one built image with the real compose.yaml: a new database, sign-in,
-# publishing, the panel, data after a restart, and restoring a backup.
+# publishing, the panel, AI access, data after a restart, and restoring a backup.
 set -Eeuo pipefail
 
 image=${1:?Usage: smoke-test.sh IMAGE}
@@ -51,6 +51,16 @@ CMS_OWNER_PASSWORD=$password docker exec --env CMS_OWNER_PASSWORD "$name-cms-1" 
 curl -fsS -b "$work/jar" -H 'Content-Type: application/json' \
     -d '{"title":"Smoke test","body_md":"Body","status":"publish"}' "$base/api/owner/articles" >/dev/null
 published
+
+# An API token can write a draft and nothing else opens /mcp.
+mcp() {
+    curl -s "$@" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "$base/mcp" -d \
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_draft","arguments":{"title":"From AI","body_md":"Draft","summary":""}}}'
+}
+token=$(curl -fsS -b "$work/jar" -H 'Content-Type: application/json' -d '{"name":"Smoke"}' "$base/api/owner/tokens" | sed 's/.*"token":"\([^"]*\)".*/\1/')
+[[ $(mcp -b "$work/jar" -o /dev/null -w '%{http_code}') == 401 ]]
+grep -q '"status":"draft"' <<< "$(mcp -H "Authorization: Bearer $token")"
+[[ $(curl -s -o /dev/null -w '%{http_code}' "$base/api/articles/from-ai") == 404 ]]
 
 # Dump, delete the article, then bring it back from the dump.
 bash "$work/backup.sh"

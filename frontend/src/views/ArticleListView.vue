@@ -48,14 +48,14 @@ function reset() {
       <p class="visually-hidden" role="status">{{ shown.length }} artikel ditampilkan</p>
       <ul v-if="shown.length" class="collection-grid" aria-label="Koleksi artikel">
         <li v-for="article in shown" :key="article.id">
-          <button class="article-card" :disabled="busy" :aria-label="'Buka ' + article.title + ', ' + (article.status === 'publish' ? 'terbit' : 'draf')" @click="emit('open', article.id)">
+          <button class="article-card" :disabled="busy" :aria-label="'Buka ' + article.title + ', ' + (article.status === 'publish' ? 'terbit' : 'draf') + (article.author ? ', dibuat AI' : '')" @click="emit('open', article.id)">
             <CoverArt :src="article.cover" :seed="article.id" />
             <span class="card-body">
               <strong>{{ article.title }}</strong>
               <span class="card-summary">{{ article.summary || 'Belum ada ringkasan.' }}</span>
               <span class="card-foot">
                 <span class="meta">{{ publicationText(article) }}</span>
-                <span class="chip" :class="article.status">{{ article.status === 'publish' ? 'Terbit' : 'Draf' }}</span>
+                <span class="chips"><span v-if="article.author" class="chip ai">Dibuat AI</span><span class="chip" :class="article.status">{{ article.status === 'publish' ? 'Terbit' : 'Draf' }}</span></span>
               </span>
             </span>
           </button>

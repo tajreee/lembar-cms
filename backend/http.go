@@ -13,11 +13,12 @@ import (
 type api struct {
 	db           *sql.DB
 	sessions     sessions
+	logins       loginLimit
 	secureCookie bool
 }
 
 func newHandler(db *sql.DB, secure bool) http.Handler {
-	a := &api{db: db, secureCookie: secure, sessions: newSessions()}
+	a := &api{db: db, secureCookie: secure, sessions: newSessions(), logins: loginLimit{addresses: map[string]*attempts{}}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/owner/session", a.login)
 	mux.HandleFunc("DELETE /api/owner/session", a.owner(a.logout))
@@ -26,6 +27,9 @@ func newHandler(db *sql.DB, secure bool) http.Handler {
 	mux.HandleFunc("GET /api/owner/articles/{id}", a.owner(a.detail))
 	mux.HandleFunc("PUT /api/owner/articles/{id}", a.owner(a.save))
 	mux.HandleFunc("DELETE /api/owner/articles/{id}", a.owner(a.remove))
+	mux.HandleFunc("GET /api/owner/tokens", a.owner(a.tokens))
+	mux.HandleFunc("POST /api/owner/tokens", a.owner(a.addToken))
+	mux.HandleFunc("DELETE /api/owner/tokens/{id}", a.owner(a.removeToken))
 	mux.HandleFunc("GET /api/articles", anyOrigin(a.list(true)))
 	mux.HandleFunc("GET /api/articles/{id}", anyOrigin(a.publicDetail))
 	mux.HandleFunc("GET /api/articles/{id}/cover", anyOrigin(a.cover(true)))
@@ -34,6 +38,8 @@ func newHandler(db *sql.DB, secure bool) http.Handler {
 		"/api/owner/session":             "POST, DELETE",
 		"/api/owner/articles":            "GET, HEAD, POST",
 		"/api/owner/articles/{id}":       "GET, HEAD, PUT, DELETE",
+		"/api/owner/tokens":              "GET, HEAD, POST",
+		"/api/owner/tokens/{id}":         "DELETE",
 		"/api/articles":                  "GET, HEAD",
 		"/api/articles/{id}":             "GET, HEAD",
 		"/api/articles/{id}/cover":       "GET, HEAD",
@@ -77,7 +83,7 @@ func fail(w http.ResponseWriter, code int, message string) {
 
 func storeError(w http.ResponseWriter, err error) {
 	if errors.Is(err, sql.ErrNoRows) {
-		fail(w, 404, "Artikel tidak ditemukan.")
+		fail(w, 404, "Data tidak ditemukan.")
 		return
 	}
 	log.Printf("PostgreSQL: %v", err)

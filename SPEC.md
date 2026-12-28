@@ -144,6 +144,35 @@
 - SF1 - Mengambil daftar artikel terbit
 - SF2 - Mengambil isi artikel terbit berdasarkan ID
 
+## F6 - Menulis draf dengan bantuan AI
+
+### User Story
+
+- Sebagai pemilik, saya ingin AI menulis draf langsung ke CMS agar saya tinggal memeriksa, menyunting, dan menerbitkannya\.
+
+### Perilaku
+
+- Pemilik membuat token bernama di panel dan dapat mencabutnya kapan saja\. Token tampil sekali saat dibuat\.
+- AI membaca semua artikel dan draf, membuat draf, dan mengubah draf yang dibuat dengan token yang sama\.
+- Artikel dari AI bertanda di daftar dan editor pemilik\. API baca publik tidak menyebutkannya\.
+
+### Edge Case
+
+- Jika pemilik menyunting draf setelah AI membacanya, perubahan AI ditolak sampai AI membaca versi terbaru\.
+- Gambar yang ditambahkan pemilik tetap utuh saat AI merevisi teks di sekitarnya\.
+- Mencabut token tidak menghapus draf atau artikel yang pernah dibuat dengannya\.
+
+### Acceptance Criteria
+
+- AI tidak dapat menerbitkan, menarik, atau menghapus artikel, dan tidak dapat mengubah artikel terbit maupun tulisan pemilik\.
+- Token yang salah atau sudah dicabut menghasilkan \`401\`\. Token tidak membuka rute pemilik, dan sesi pemilik tidak membuka rute AI\.
+- Basis data tidak menyimpan token dalam bentuk asli\.
+
+### Subfitur
+
+- SF1 - Membuat dan mencabut token
+- SF2 - Membaca artikel dan menulis draf melalui MCP
+
 ## Asumsi
 
 - Belum ada asumsi yang dicatat.

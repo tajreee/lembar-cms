@@ -13,10 +13,11 @@ import (
 const panelPolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
 	"font-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
-// withPanel adds the health check and, when dir is set, the built Vue panel.
+// withPanel adds the AI tools, the health check and, when dir is set, the built Vue panel.
 func withPanel(api http.Handler, db *sql.DB, dir string) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", api)
+	mux.Handle("/mcp", newMCP(db))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()

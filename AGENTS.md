@@ -5,9 +5,9 @@
 This personal CMS (Lembar) publishes articles to the owner's portfolio. It has a Go and PostgreSQL service, a Vue panel, and Indonesian-language planning documents.
 
 - [PRD.md](PRD.md) defines the product scope, including a single owner who publishes articles for multiple applications.
-- [SPEC.md](SPEC.md) describes features F1–F5 through user stories, edge cases, and acceptance criteria.
-- [TASKS.md](TASKS.md) breaks implementation into tasks T1–T7. Check each task’s dependencies before starting work on the Go service, PostgreSQL storage, or Vue panel.
-- [backend/](backend/README.md) holds the Go service, the HTTP contract, and its tests. `schema.sql` creates missing tables on startup.
+- [SPEC.md](SPEC.md) describes features F1–F6 through user stories, edge cases, and acceptance criteria.
+- [TASKS.md](TASKS.md) breaks implementation into tasks T1–T8. Check each task’s dependencies before starting work on the Go service, PostgreSQL storage, or Vue panel.
+- [backend/](backend/README.md) holds the Go service, the HTTP contract, and its tests. `schema.sql` creates missing tables on startup. `mcp.go` holds the tools for AI assistants, which may only write drafts.
 - [frontend/](frontend/README.md) holds the Vue panel with unit and browser tests.
 - [design/](design/README.md) holds the FigCraft prototype. The `v2` pages match the current panel.
 - [tests/](tests/README.md) holds the T7 publication check against two API clients.

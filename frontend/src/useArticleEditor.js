@@ -3,6 +3,7 @@ import { emptyArticle, fieldsOf, validateArticle } from './editor.js'
 
 export function useArticleEditor() {
   const id = ref(null)
+  const author = ref('') // name of the AI token that wrote the draft
   const form = ref(emptyArticle())
   const saved = ref(emptyArticle())
   const errors = ref({})
@@ -21,6 +22,7 @@ export function useArticleEditor() {
 
   function load(article) {
     id.value = article?.id ?? null
+    author.value = article?.author ?? ''
     form.value = article ? fieldsOf(article) : emptyArticle()
     saved.value = { ...form.value }
     errors.value = {}
@@ -54,7 +56,7 @@ export function useArticleEditor() {
   }
 
   return {
-    state: { id, form, saved, errors, success, saveFailed, dirty, notice },
+    state: { id, author, form, saved, errors, success, saveFailed, dirty, notice },
     load, validate, acceptSave, rejectSave,
   }
 }

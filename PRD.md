@@ -106,11 +106,13 @@ Belum ada estimasi terverifikasi mengenai jumlah artikel, ukuran tulisan, atau f
 
 **Delegated AI decision** — Pisahkan rute panel yang memerlukan sesi pemilik dari `GET /api/articles` dan `GET /api/articles/{id}`. Daftar mengembalikan ID, judul, dan detail portofolio; permintaan detail menambahkan isi Markdown dan menerima ID atau slug. Rute baca mengizinkan semua origin karena hanya memuat artikel terbit. Terapkan filter `status = 'publish'` pada kedua kueri agar ID yang diketahui tidak membuka akses ke draf. Kirim respons baca dengan `Cache-Control: no-store` agar cache HTTP tidak terus menyajikan artikel yang ditarik; ini tidak dapat menghapus konten yang telah disalin sendiri oleh klien.
 
+**Keputusan pemilik** — AI menulis draf melalui server MCP di `/mcp` dengan token yang dapat dicabut. Penerbitan dan penghapusan tetap hanya di panel pemilik.
+
 **Delegated AI decision** — Untuk editor, simpan blok kode berpagar sebagai Markdown. Batasi pratinjau diagram pada blok Mermaid lokal berjenis `flowchart` dan `erDiagram` dengan sintaks sederhana. Jika blok tidak didukung, tampilkan sumbernya sebagai teks. API tetap mengirim Markdown, bukan gambar atau HTML siap eksekusi.
 
 ### Rancangan data dan entitas
 
-**Delegated AI decision** — Gunakan entitas `owner` tunggal untuk identitas panel dan `article` untuk artikel. Relasi ini memperjelas kepemilikan tanpa menambahkan pendaftaran, peran, atau tabel aplikasi tujuan. Semua kolom wajib terisi, kecuali tanggal terbit pada artikel yang belum pernah terbit.
+**Delegated AI decision** — Gunakan entitas `owner` tunggal untuk identitas panel dan `article` untuk artikel. Relasi ini memperjelas kepemilikan tanpa menambahkan pendaftaran, peran, atau tabel aplikasi tujuan. Semua kolom wajib terisi, kecuali yang disebutkan di tabel.
 
 | Entitas | Kolom | Tipe PostgreSQL | Kunci / relasi | Nullability | Constraint |
 |---|---|---|---|---|---|
@@ -127,6 +129,10 @@ Belum ada estimasi terverifikasi mengenai jumlah artikel, ukuran tulisan, atau f
 | `article` | `published_at` | `date` | — | NULL sebelum pertama terbit | API mengirim `YYYY-MM-DD` |
 | `article` | `updated_at` | `timestamptz` | — | NOT NULL | Waktu simpan terakhir; API mengirim UTC |
 | `article` | `reading_minutes` | `integer` | — | NOT NULL | Dihitung saat menyimpan, 200 kata per menit |
+| `article` | `token_id` | `bigint` | FK → `api_token.id` | NULL untuk tulisan pemilik | Token AI yang membuat artikel |
+| `api_token` | `id`, `name` | `bigint`, `text` | PK | NOT NULL | Nama 1–60 karakter |
+| `api_token` | `token_hash` | `bytea` | Unik | NOT NULL | SHA-256; token asli tidak disimpan |
+| `api_token` | `created_at`, `last_used_at`, `revoked_at` | `timestamptz` | — | Hanya `created_at` wajib | Baris tetap ada setelah token dicabut |
 | `article_cover` | `article_id` | `bigint` | PK, FK → `article.id` | NOT NULL | `ON DELETE CASCADE` |
 | `article_cover` | `mime`, `image` | `text`, `bytea` | — | NOT NULL | JPG, PNG, atau WebP hingga 2 MiB |
 

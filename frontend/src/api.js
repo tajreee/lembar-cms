@@ -1,10 +1,11 @@
 const root = '/api/owner'
 
 export class ApiError extends Error {
-  constructor(status, fields) {
+  constructor(status, fields, detail) {
     super(`HTTP ${status}`)
     this.status = status
     this.fields = fields
+    this.detail = detail
   }
 }
 
@@ -17,7 +18,7 @@ async function request(path, method = 'GET', body) {
   const response = await fetch(root + path, options)
   if (!response.ok) {
     const error = await response.json().catch(() => ({}))
-    throw new ApiError(response.status, error?.fields)
+    throw new ApiError(response.status, error?.fields, error?.error)
   }
   if (path === '/session' || response.status === 204) return
   return response.json()
@@ -29,6 +30,9 @@ export const owner = {
   list: () => request('/articles'),
   detail: id => request(`/articles/${id}`),
   remove: id => request(`/articles/${id}`, 'DELETE'),
+  tokens: () => request('/tokens'),
+  addToken: name => request('/tokens', 'POST', { name }),
+  removeToken: id => request(`/tokens/${id}`, 'DELETE'),
   save(id, fields) {
     return id == null
       ? request('/articles', 'POST', fields)

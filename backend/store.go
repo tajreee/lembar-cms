@@ -98,10 +98,13 @@ type article struct {
 	PublishedAt    string   `json:"published_at,omitempty"`
 	UpdatedAt      string   `json:"updated_at,omitempty"`
 	ReadingMinutes int      `json:"reading_minutes"`
+	Author         string   `json:"author,omitempty"` // name of the AI token, for the owner only
+	tokenID        int64
 }
 
 const articleFields = `id,slug,title,summary,tags::text,status,COALESCE(to_char(published_at,'YYYY-MM-DD'),''),updated_at,reading_minutes,
-	EXISTS(SELECT 1 FROM article_cover WHERE article_id=article.id)`
+	EXISTS(SELECT 1 FROM article_cover WHERE article_id=article.id),
+	COALESCE(token_id,0),COALESCE((SELECT name FROM api_token WHERE api_token.id=token_id),'')`
 
 // scan reads articleFields, then any extra columns the query selected.
 func (a *article) scan(row interface{ Scan(...any) error }, public bool, extra ...any) error {
@@ -109,12 +112,12 @@ func (a *article) scan(row interface{ Scan(...any) error }, public bool, extra .
 	var updated time.Time
 	var hasCover bool
 	if err := row.Scan(append([]any{&a.ID, &a.Slug, &a.Title, &a.Summary, &tags, &a.Status,
-		&a.PublishedAt, &updated, &a.ReadingMinutes, &hasCover}, extra...)...); err != nil {
+		&a.PublishedAt, &updated, &a.ReadingMinutes, &hasCover, &a.tokenID, &a.Author}, extra...)...); err != nil {
 		return err
 	}
 	a.UpdatedAt = updated.UTC().Format(time.RFC3339)
 	if public {
-		a.Status = ""
+		a.Status, a.Author = "", ""
 	}
 	if hasCover {
 		a.Cover = coverURL(a.ID, public)
@@ -167,6 +170,15 @@ func saveArticle(ctx context.Context, db *sql.DB, id int64, changes articleChang
 		return article{}, err
 	}
 	defer tx.Rollback()
+	a, err := writeArticle(ctx, tx, id, changes)
+	if err != nil {
+		return article{}, err
+	}
+	return a, tx.Commit()
+}
+
+// writeArticle needs a transaction from beginWrite.
+func writeArticle(ctx context.Context, tx *sql.Tx, id int64, changes articleChanges) (article, error) {
 	slug, err := chooseSlug(ctx, tx, id, changes)
 	if err != nil {
 		return article{}, err
@@ -175,10 +187,10 @@ func saveArticle(ctx context.Context, db *sql.DB, id int64, changes articleChang
 	minutes := readingMinutes(changes.Body)
 	var row *sql.Row
 	if id == 0 {
-		row = tx.QueryRowContext(ctx, `INSERT INTO article(owner_id,title,body_md,status,slug,summary,tags,published_at,updated_at,reading_minutes)
-			VALUES (1,$1,$2,COALESCE($3::text,'draft'),$4,COALESCE($5::text,''),COALESCE($6::text,'[]')::jsonb,NULLIF($7::text,'')::date,$8,$9)
+		row = tx.QueryRowContext(ctx, `INSERT INTO article(owner_id,title,body_md,status,slug,summary,tags,published_at,updated_at,reading_minutes,token_id)
+			VALUES (1,$1,$2,COALESCE($3::text,'draft'),$4,COALESCE($5::text,''),COALESCE($6::text,'[]')::jsonb,NULLIF($7::text,'')::date,$8,$9,$10)
 			RETURNING id`,
-			changes.Title, changes.Body, changes.Status, slug, changes.Summary, changes.Tags, changes.PublishedAt, now, minutes)
+			changes.Title, changes.Body, changes.Status, slug, changes.Summary, changes.Tags, changes.PublishedAt, now, minutes, changes.tokenID)
 	} else {
 		row = tx.QueryRowContext(ctx, `UPDATE article SET title=$1,body_md=$2,status=COALESCE($3::text,status),slug=COALESCE($4::text,slug),
 			summary=COALESCE($5::text,summary),tags=COALESCE($6::text::jsonb,tags),
@@ -198,11 +210,7 @@ func saveArticle(ctx context.Context, db *sql.DB, id int64, changes articleChang
 			return article{}, err
 		}
 	}
-	a, err := readArticle(ctx, tx, id, false)
-	if err != nil {
-		return article{}, err
-	}
-	return a, tx.Commit()
+	return readArticle(ctx, tx, id, false)
 }
 
 // chooseSlug returns nil to keep the stored slug.

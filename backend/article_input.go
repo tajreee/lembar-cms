@@ -28,6 +28,7 @@ type articleChanges struct {
 	Summary     *string
 	Tags        *string // JSON array
 	PublishedAt *string
+	tokenID     *int64 // the API token that creates the article
 }
 
 func (input articleInput) validate() (articleChanges, map[string]string) {

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import ArticleCover from './ArticleCover.vue'
 import { slugify, textLength } from './editor.js'
 
-const props = defineProps({ id: Number, title: String, status: String, disabled: Boolean, processing: Boolean, errors: { type: Object, required: true } })
+const props = defineProps({ id: Number, author: String, title: String, status: String, disabled: Boolean, processing: Boolean, errors: { type: Object, required: true } })
 const cover = defineModel('cover', { type: String, default: '' })
 const summary = defineModel('summary', { type: String, default: '' })
 const tags = defineModel('tags', { type: String, default: '' })
@@ -17,6 +17,7 @@ const describe = (field, hint) => [props.errors[field] && field + '-error', hint
 
 <template>
   <aside class="details" aria-label="Detail artikel">
+    <p v-if="author" class="author-note"><strong>Dibuat oleh {{ author }}.</strong> Periksa fakta dan bagian bertanda [ISI: …] sebelum menerbitkan.</p>
     <ArticleCover v-model="cover" :seed="id ?? 1" :error="errors.cover" :disabled="disabled || processing"
       @edit="emit('clear-error', 'cover')" @processing="emit('processing', $event)" />
     <div class="field">

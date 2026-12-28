@@ -8,6 +8,7 @@ import { formatDate } from '../editor.js'
 
 const props = defineProps({
   id: Number,
+  author: String,
   busy: Boolean,
   message: String,
   notice: String,
@@ -96,7 +97,7 @@ function confirmDelete() {
           @input="editTitle" @keydown.enter="finishTitle"></textarea>
         <p v-if="errors.title" id="title-error" class="field-error">{{ errors.title }}</p>
       </RichArticleEditor>
-      <ArticleDetails :id="id" v-model:cover="form.cover" v-model:summary="form.summary" v-model:tags="form.tags" v-model:slug="form.slug"
+      <ArticleDetails :id="id" :author="author" v-model:cover="form.cover" v-model:summary="form.summary" v-model:tags="form.tags" v-model:slug="form.slug"
         v-model:published-at="form.published_at" :title="form.title" :errors="errors" :disabled="busy" :processing="processing === 'body'"
         @clear-error="emit('clear-error', $event)" @processing="imageProcessing('cover', $event)" @remove="askDelete" />
     </form>

@@ -22,6 +22,19 @@ CREATE TABLE IF NOT EXISTS article (
     reading_minutes integer NOT NULL DEFAULT 1 CHECK (reading_minutes > 0)
 );
 
+-- Tokens for AI assistants. A revoked token stays to name the author of its articles.
+CREATE TABLE IF NOT EXISTS api_token (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 60),
+    token_hash bytea NOT NULL UNIQUE CHECK (octet_length(token_hash) = 32),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    last_used_at timestamptz,
+    revoked_at timestamptz
+);
+
+-- Added after the first PostgreSQL release. Empty for articles by the owner.
+ALTER TABLE article ADD COLUMN IF NOT EXISTS token_id bigint REFERENCES api_token(id) ON DELETE RESTRICT;
+
 CREATE TABLE IF NOT EXISTS article_cover (
     article_id bigint PRIMARY KEY REFERENCES article(id) ON DELETE CASCADE,
     mime text NOT NULL CHECK (mime IN ('image/jpeg', 'image/png', 'image/webp')),

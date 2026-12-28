@@ -8,18 +8,30 @@ const articleSource = [
 
 async function mockOwner(page, initial = []) {
   const records = new Map(initial.map(record => [record.id, record]))
-  const state = { records, fail: false, writes: 0 }
+  const state = { records, fail: false, writes: 0, tokens: [], locked: false }
   await page.route('**/api/owner/**', async route => {
     const req = route.request()
     const path = new URL(req.url()).pathname.replace('/api/owner', '')
     const method = req.method()
     if (path === '/session' && method === 'POST') {
+      if (state.locked) return route.fulfill({ status: 429, json: { error: 'Terlalu banyak percobaan masuk. Coba lagi dalam 15 menit.' } })
       if (req.postDataJSON().password !== 'contoh') return route.fulfill({ status: 401 })
       return route.fulfill({ status: 204, headers: { 'Set-Cookie': 'owner=contoh; Path=/api/owner; HttpOnly; SameSite=Strict' } })
     }
     if (!(await req.headerValue('cookie'))?.includes('owner=contoh')) return route.fulfill({ status: 401 })
     if (path === '/session' && method === 'DELETE') {
       return route.fulfill({ status: 204, headers: { 'Set-Cookie': 'owner=; Path=/api/owner; Max-Age=0' } })
+    }
+    if (path === '/tokens' && method === 'GET') return route.fulfill({ json: state.tokens })
+    if (path === '/tokens' && method === 'POST') {
+      const token = { id: state.tokens.length + 1, name: req.postDataJSON().name, created_at: '2026-12-28T10:00:00+07:00' }
+      state.tokens = [token, ...state.tokens]
+      return route.fulfill({ status: 201, json: { ...token, token: 'lembar_RAHASIA' } })
+    }
+    if (path.startsWith('/tokens/')) {
+      if (state.fail) return route.fulfill({ status: 503 })
+      state.tokens = state.tokens.filter(token => token.id !== Number(path.split('/').at(-1)))
+      return route.fulfill({ status: 204 })
     }
     if (path === '/articles' && method === 'GET') {
       return route.fulfill({ json: [...records.values()].map(({ body_md, ...item }) => item) })
@@ -391,4 +403,61 @@ test('kode yang diketik dan ditempel mempertahankan baris serta indentasi', asyn
   await page.keyboard.type('// awal')
   await page.keyboard.press('Enter')
   expect(await save()).toBe('```\n// awal\n' + code + '\n```\n\nPenutup')
+})
+
+test('token AI dibuat sekali tampil, disalin, dan dicabut setelah konfirmasi', async ({ page, context }, info) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const state = await mockOwner(page)
+  state.locked = true
+  await page.goto('/')
+  await page.getByLabel('Kata sandi').fill('contoh')
+  await page.getByRole('button', { name: 'Masuk', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Coba lagi dalam 15 menit')
+  state.locked = false
+  await login(page)
+  const nav = page.getByRole('navigation').getByRole('button', { name: 'Akses AI' })
+  await nav.click()
+  await expect(page.getByRole('heading', { name: 'Akses AI' })).toBeFocused()
+  await page.getByLabel('Nama token').fill('Claude Duet')
+  await page.getByRole('button', { name: 'Buat token' }).click()
+  await expect(page.getByRole('heading', { name: 'Hubungkan Claude Duet' })).toBeFocused()
+  await page.getByRole('button', { name: 'Salin nilai header authorization' }).click()
+  await expect(page.getByText('Tersalin')).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Bearer lembar_RAHASIA')
+  await expect(page.getByText('http://127.0.0.1:4179/mcp', { exact: true })).toBeVisible()
+  await capture(page, info, 'token-baru')
+  await page.getByRole('navigation').getByRole('button', { name: 'Dashboard' }).click()
+  await nav.click()
+  await expect(page.getByText('lembar_RAHASIA')).toHaveCount(0)
+  await expect(page.getByText('Belum dipakai')).toBeVisible()
+  const revoke = page.getByRole('button', { name: 'Cabut Claude Duet' })
+  const dialog = page.getByRole('dialog', { name: 'Cabut token ini?' })
+  await revoke.click()
+  await expect(dialog.getByRole('button', { name: 'Batal' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  expect(state.tokens).toHaveLength(1)
+  state.fail = true
+  await revoke.click()
+  await dialog.getByRole('button', { name: 'Cabut token' }).click()
+  await expect(page.getByRole('alert')).toContainText('belum dapat dicabut')
+  state.fail = false
+  await revoke.click()
+  await dialog.getByRole('button', { name: 'Cabut token' }).click()
+  await expect(revoke).toHaveCount(0)
+})
+
+test('draf dari AI ditandai di daftar dan editor', async ({ page }, info) => {
+  await mockOwner(page, [
+    { id: 2, title: 'Menata log layanan Go', status: 'draft', body_md: 'Isi [ISI: contoh proyek]', author: 'Claude Duet', updated_at: '2026-12-28T03:00:00Z' },
+    { id: 1, title: 'Milik sendiri', status: 'publish', body_md: 'Isi' },
+  ])
+  await page.goto('/')
+  await login(page)
+  await expect(page.locator('.article-row .chip.ai')).toHaveCount(1)
+  await capture(page, info, 'dashboard-ai')
+  await page.getByRole('navigation').getByRole('button', { name: 'Artikel', exact: true }).click()
+  await capture(page, info, 'daftar-ai')
+  await page.getByRole('button', { name: 'Buka Menata log layanan Go, draf, dibuat AI' }).click()
+  await expect(page.locator('.author-note')).toContainText('Dibuat oleh Claude Duet.')
+  await capture(page, info, 'editor-ai')
 })

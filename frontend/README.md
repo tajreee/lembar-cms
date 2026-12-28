@@ -22,6 +22,8 @@ Panel memakai cookie sesi dari origin yang sama. Semua permintaan pengelolaan me
 
 Setelah masuk, dashboard menampilkan draf yang terakhir diubah dan hingga empat artikel terbaru. Halaman **Artikel** menampilkan semua artikel sebagai kartu. Cari berdasarkan judul, ringkasan, atau tag, lalu saring menurut status. Tampilan terang atau gelap mengikuti pengaturan sistem.
 
+Halaman **Akses AI** membuat dan mencabut token untuk asisten AI. Token hanya tampil sampai halaman ditinggalkan. Artikel dari AI bertanda **Dibuat AI** di daftar, dan editor menyebut nama tokennya.
+
 ## Build
 
 ```sh
@@ -70,9 +72,9 @@ npm run test:e2e
 
 Jika Microsoft Edge sudah terpasang, gunakan `$env:PLAYWRIGHT_CHANNEL = 'msedge'` di PowerShell sebelum menjalankan `npm run test:e2e` sebagai pengganti pemasangan Chromium. Uji peramban membangun aplikasi, membuka server preview di port 4179, dan menyimulasikan API pemilik terisolasi untuk setiap kasus. Tangkapan layar hasil uji ada di `frontend/test-results/`.
 
-Lima uji unit memeriksa batas masukan, keutuhan masukan saat simpan gagal atau sesi berakhir, perubahan yang dikirim, pencarian, tautan, dan pemrosesan Markdown. Delapan belas uji peramban menjalankan sembilan skenario pada desktop 1280 × 840 dan ponsel emulasi 390 × 844.
+Lima uji unit memeriksa batas masukan, keutuhan masukan saat simpan gagal atau sesi berakhir, perubahan yang dikirim, pencarian, tautan, dan pemrosesan Markdown. Dua puluh dua uji peramban menjalankan sebelas skenario pada desktop 1280 × 840 dan ponsel emulasi 390 × 844.
 
-Verifikasi 28 Desember 2026 menggunakan Node.js 24 dan Edge: 5/5 uji unit dan 18/18 uji peramban lulus. Siklus T7 juga lulus melalui panel, layanan Go, dan PostgreSQL sementara.
+Verifikasi 28 Desember 2026 menggunakan Node.js 24 dan Edge: 5/5 uji unit dan 22/22 uji peramban lulus. Siklus T7 juga lulus melalui panel, layanan Go, dan PostgreSQL sementara.
 
 ## Desain
 

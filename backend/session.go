@@ -4,7 +4,9 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -83,6 +85,12 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &input) {
 		return
 	}
+	address := clientAddress(r)
+	if wait := a.logins.start(address, time.Now()); wait > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		fail(w, 429, fmt.Sprintf("Terlalu banyak percobaan masuk. Coba lagi dalam %d menit.", int(wait.Minutes())+1))
+		return
+	}
 	var hash string
 	err := a.db.QueryRowContext(r.Context(), "SELECT password_hash FROM owner WHERE id=1").Scan(&hash)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -93,6 +101,7 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, "Sandi tidak sesuai.")
 		return
 	}
+	a.logins.succeeded(address)
 	token := a.sessions.issue(tokenFrom(r))
 	a.cookie(w, r, token, int(sessionLifetime.Seconds()))
 	w.WriteHeader(http.StatusNoContent)

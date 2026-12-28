@@ -94,9 +94,32 @@ const article = await fetch(cms + '/api/articles/' + slug).then(response => resp
 
 `body_md` adalah Markdown dan dapat memuat gambar data URL. Situs perlu merendernya dengan HTML mentah dinonaktifkan.
 
+## Akses AI
+
+`/mcp` adalah server MCP (Streamable HTTP) untuk asisten AI. Setiap permintaan memerlukan `Authorization: Bearer TOKEN`. Pemilik membuat dan mencabut token di halaman **Akses AI**. Basis data hanya menyimpan hash SHA-256, sehingga token tampil sekali saat dibuat.
+
+| Rute pemilik | Masukan | Respons sukses |
+|---|---|---|
+| `GET /api/owner/tokens` | Cookie sesi | `200`, array token aktif tanpa rahasianya |
+| `POST /api/owner/tokens` | Cookie sesi, `name` (1–60 karakter) | `201`, dengan `token` yang hanya dikirim sekali |
+| `DELETE /api/owner/tokens/{id}` | Cookie sesi | `204`. Akses berhenti seketika. |
+
+| Alat MCP | Kegunaan |
+|---|---|
+| `list_articles` | Daftar semua artikel dan draf |
+| `read_article` | Satu artikel beserta isinya. Gambar tertanam diganti dengan `(gambar-tersimpan:N)`. |
+| `create_draft` | Artikel baru, selalu berstatus `draft` |
+| `update_draft` | Mengubah draf yang dibuat dengan token yang sama. `updated_at` dari pembacaan terakhir wajib dikirim agar suntingan pemilik tidak tertimpa. |
+
+Tidak ada alat untuk menerbitkan, menarik, atau menghapus. Panduan menulis untuk AI ada di `writingGuide` pada `mcp.go`. Rute pemilik menyertakan `author`, yaitu nama token pembuat artikel. Rute publik tidak mengirimnya.
+
+## Batas percobaan masuk
+
+Lima kegagalan dari satu alamat dalam 15 menit menghasilkan `429` dengan `Retry-After`. Batas untuk semua alamat adalah 50 kegagalan. Sesi yang sudah terbuka tidak terpengaruh. Alamat klien diambil dari entri terakhir `X-Forwarded-For`, dan hanya jika permintaan datang dari alamat privat seperti reverse proxy di server yang sama.
+
 ## Migrasi
 
-`schema.sql` hanya membuat tabel yang belum ada. Perubahan kolom pada tabel yang sudah ada memerlukan langkah migrasi tersendiri. Versi awal memakai SQLite. Berkas `backend/data/cms.sqlite` dari versi itu tidak dibaca lagi dan tidak dipindahkan otomatis.
+`schema.sql` membuat tabel yang belum ada dan menambahkan kolom baru dengan `ADD COLUMN IF NOT EXISTS`. Perubahan lain pada tabel yang sudah ada memerlukan langkah migrasi tersendiri. Versi awal memakai SQLite. Berkas `backend/data/cms.sqlite` dari versi itu tidak dibaca lagi dan tidak dipindahkan otomatis.
 
 ## Penyimpanan
 

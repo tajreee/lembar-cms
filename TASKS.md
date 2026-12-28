@@ -166,6 +166,28 @@ Dependensi: T4, T5, T6
 - Jika penyimpanan perubahan dari publish ke draft gagal, kedua klien masih dapat membaca isi terbit sebelumnya\. Setelah percobaan ulang berhasil, artikel hilang dari kedua daftar dan kedua permintaan detail menghasilkan 404\.
 - Setelah ditarik, artikel yang sama tetap dapat dibuka dan disunting pemilik\. Sepanjang siklus uji hanya ada satu artikel dengan ID tersebut di CMS\.
 
+## T8 - Sediakan akses AI yang hanya dapat menulis draf
+
+Prioritas: **P1**
+
+Fase: PH4
+
+Fitur SPEC: F6
+
+Dependensi: T2, T3, T5
+
+### Langkah Implementasi
+
+- [x] Simpan hash token beserta nama, waktu terakhir dipakai, dan waktu pencabutan\. Catat token pembuat pada artikel\.
+- [x] Sediakan server MCP di /mcp dengan alat membaca artikel, membuat draf, dan mengubah draf sendiri\.
+- [x] Tambahkan halaman Akses AI dan tanda artikel buatan AI di panel\.
+- [x] Batasi kegagalan masuk pemilik per alamat klien\.
+
+### Acceptance Criteria
+
+- Uji backend memeriksa seluruh kriteria F6 melalui klien MCP sungguhan\.
+- Lima kegagalan masuk dari satu alamat dalam 15 menit menghasilkan 429 tanpa mengunci alamat lain\.
+
 ## Asumsi
 
 - Belum ada asumsi yang dicatat.
