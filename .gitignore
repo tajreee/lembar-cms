@@ -1,0 +1,12 @@
+# Local data and builds
+/backend/data/
+/backend/*.exe
+/frontend/node_modules/
+/frontend/dist/
+/frontend/test-results/
+/frontend/playwright-report/
+*.sqlite
+*.log
+.env
+.env.*
+!.env.example
