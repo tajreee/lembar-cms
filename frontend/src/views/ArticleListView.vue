@@ -1,45 +1,78 @@
 <script setup>
 import { computed } from 'vue'
-import { formatArticleId } from '../editor.js'
+import { PhMagnifyingGlass } from '@phosphor-icons/vue'
+import CoverArt from '../CoverArt.vue'
+import { matchesArticle, publicationText } from '../editor.js'
 
 const props = defineProps({
   articles: { type: Array, required: true },
   busy: Boolean,
   message: String,
 })
+const filter = defineModel('filter', { type: Object, required: true })
 const emit = defineEmits(['create', 'open', 'reload'])
-const publishCount = computed(() => props.articles.filter(article => article.status === 'publish').length)
+
+const found = computed(() => props.articles.filter(article => matchesArticle(article, filter.value.text)))
+const shown = computed(() => found.value.filter(article => !filter.value.status || article.status === filter.value.status))
+const statuses = computed(() => [['', 'Semua'], ['publish', 'Terbit'], ['draft', 'Draf']].map(([value, label]) => ({
+  value, label, count: found.value.filter(article => !value || article.status === value).length,
+})))
+
+function reset() {
+  filter.value = { text: '', status: '' }
+}
 </script>
 
 <template>
-  <main class="list-page">
-    <div class="list-head">
+  <main class="page">
+    <header class="page-head">
+      <h1 id="page-heading" tabindex="-1">Artikel</h1>
+      <button v-if="articles.length" class="primary" :disabled="busy" @click="emit('create')">Tulis artikel</button>
+    </header>
+    <div v-if="message" class="notice error" role="alert">{{ message }} <button class="text-button" :disabled="busy" @click="emit('reload')">Muat ulang</button></div>
+    <template v-if="articles.length">
+      <search class="filters">
+        <div class="search-field">
+          <PhMagnifyingGlass :size="20" aria-hidden="true" />
+          <input v-model="filter.text" type="search" name="q" aria-label="Cari artikel" placeholder="Cari judul, ringkasan, atau tag"
+            autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+        </div>
+        <fieldset class="tabs">
+          <legend class="visually-hidden">Saring menurut status</legend>
+          <label v-for="item in statuses" :key="item.value">
+            <input v-model="filter.status" type="radio" name="filter-status" :value="item.value">
+            <span>{{ item.label }} <span class="meta">{{ item.count }}</span></span>
+          </label>
+        </fieldset>
+      </search>
+      <p class="visually-hidden" role="status">{{ shown.length }} artikel ditampilkan</p>
+      <ul v-if="shown.length" class="collection-grid" aria-label="Koleksi artikel">
+        <li v-for="article in shown" :key="article.id">
+          <button class="article-card" :disabled="busy" :aria-label="'Buka ' + article.title + ', ' + (article.status === 'publish' ? 'terbit' : 'draf')" @click="emit('open', article.id)">
+            <CoverArt :src="article.cover" :seed="article.id" />
+            <span class="card-body">
+              <strong>{{ article.title }}</strong>
+              <span class="card-summary">{{ article.summary || 'Belum ada ringkasan.' }}</span>
+              <span class="card-foot">
+                <span class="meta">{{ publicationText(article) }}</span>
+                <span class="chip" :class="article.status">{{ article.status === 'publish' ? 'Terbit' : 'Draf' }}</span>
+              </span>
+            </span>
+          </button>
+        </li>
+      </ul>
+      <section v-else class="no-match">
+        <h2>Tidak ada artikel yang cocok</h2>
+        <button class="secondary" @click="reset">Hapus saringan</button>
+      </section>
+    </template>
+    <section v-else class="empty">
       <div>
-        <h1 id="page-heading" tabindex="-1">Daftar artikel</h1>
-        <p class="count">{{ articles.length }} artikel <template v-if="articles.length"><span>·</span> {{ publishCount }} terbit <span>·</span> {{ articles.length - publishCount }} draf</template></p>
+        <h2>Belum ada artikel</h2>
+        <p>Tulis artikel pertama untuk portofolio Anda. Artikel tersimpan sebagai draf sampai Anda menerbitkannya.</p>
+        <button class="primary" :disabled="busy" @click="emit('create')">Tulis artikel</button>
       </div>
-      <button v-if="articles.length" class="primary new-article" :disabled="busy" @click="emit('create')"><span aria-hidden="true">+</span> Artikel baru</button>
-    </div>
-    <div v-if="message" class="notice error" role="alert">{{ message }} <button :disabled="busy" @click="emit('reload')">Muat ulang</button></div>
-    <ul v-if="articles.length" class="collection-grid" aria-label="Koleksi artikel">
-      <li v-for="article in articles" :key="article.id">
-        <button class="article-card" :disabled="busy" :aria-label="'Buka ' + article.title + ', ' + (article.status === 'publish' ? 'terbit' : 'draf')" @click="emit('open', article.id)">
-          <span class="card-cover">
-            <img v-if="article.cover" :src="article.cover" loading="lazy" alt="">
-            <svg v-else width="31" height="31" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M5 2h10l4 4v16H5z M14 2v5h5 M8 11h8 M8 15h6"/></svg>
-          </span>
-          <span class="card-id">{{ formatArticleId(article.id) }}</span>
-          <strong>{{ article.title }}</strong>
-          <span class="card-foot"><span class="chip" :class="article.status">{{ article.status === 'publish' ? 'Terbit' : 'Draf' }}</span>
-            <svg class="arrow" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1 8h14M9 2l6 6-6 6"/></svg></span>
-        </button>
-      </li>
-    </ul>
-    <section v-else class="empty-list">
-      <span class="empty-mark" aria-hidden="true"></span>
-      <h2>Belum ada artikel</h2>
-      <p>Mulai dengan menulis draf pertama Anda.</p>
-      <button class="primary" :disabled="busy" @click="emit('create')"><span aria-hidden="true">+</span> Tulis artikel</button>
+      <CoverArt :seed="1" />
     </section>
   </main>
 </template>

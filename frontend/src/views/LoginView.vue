@@ -1,6 +1,5 @@
 <script setup>
 import { nextTick, ref } from 'vue'
-import Brand from '../Brand.vue'
 
 const props = defineProps({
   busy: Boolean,
@@ -20,21 +19,17 @@ async function signIn() {
 
 <template>
   <main class="login">
-    <aside class="identity" aria-label="Lembar">
-      <Brand />
-      <img class="identity-mark" src="/lembar.svg" alt="">
-      <div class="identity-foot">Panel pribadi</div>
-    </aside>
-    <section class="login-side">
-      <form class="login-form" @submit.prevent="signIn">
-        <h1 id="page-heading" tabindex="-1">Masuk ke panel</h1>
-        <p>Gunakan sandi pemilik untuk melanjutkan.</p>
+    <form class="login-form" @submit.prevent="signIn">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <h1 id="page-heading" tabindex="-1">Masuk ke Lembar</h1>
+      <div class="field">
         <label for="password">Kata sandi</label>
         <input id="password" ref="passwordInput" v-model="password" type="password" autocomplete="current-password" required
-          placeholder="Masukkan kata sandi" :disabled="busy" :aria-describedby="message ? 'login-error' : undefined">
+          :disabled="busy" :aria-invalid="!!message" :aria-describedby="message ? 'login-error' : undefined">
         <p v-if="message" id="login-error" class="field-error" role="alert">{{ message }}</p>
-        <button class="primary" :disabled="busy">{{ busy ? 'Sedang masuk…' : 'Masuk' }}</button>
-      </form>
-    </section>
+      </div>
+      <button class="primary" :disabled="busy">{{ busy ? 'Sedang masuk…' : 'Masuk' }}</button>
+    </form>
+    <div class="login-art" aria-hidden="true"><span class="raster" data-pattern="1"></span></div>
   </main>
 </template>

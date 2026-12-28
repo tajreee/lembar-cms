@@ -1,5 +1,21 @@
 # Lembar — desain panel CMS pribadi
 
+## Versi 2
+
+Panel saat ini mengikuti halaman **v2 Desktop 1280**, **v2 Ponsel 390**, dan **v2 Komponen** dalam [Lembar.figcraft](Lembar.figcraft). Bagian setelah ini menjelaskan versi pertama, yang tetap tersimpan sebagai arsip pada halaman **Desktop · 1280** dan **Ponsel · 390**.
+
+| Layar | Ekspor |
+| --- | --- |
+| Artikel | [Desktop](bukti/v2-desktop-artikel.png) |
+| Sunting artikel | [Terang](bukti/v2-desktop-editor.png) · [Gelap](bukti/v2-desktop-editor-gelap.png) · [Ponsel](bukti/v2-ponsel-editor.png) |
+| Dashboard | [Desktop](bukti/v2-desktop-dashboard.png) |
+
+Gaya visual mengambil identitas situs portofolio: kertas `#F4EDDD`, tinta `#253B30`, aksen karat `#8A4630`, serta pola raster. Space Grotesk dipakai untuk teks dan DM Mono untuk kode, slug, dan tanggal. Variabel warna **Lembar** memiliki mode **Terang** dan **Gelap**. Sudut memakai 12 px untuk kontrol, 18 px untuk permukaan, dan bentuk pil untuk label status.
+
+FigCraft membutuhkan kedua keluarga font tersebut. Jika belum terpasang, aktifkan pengunduhan melalui **Text → Missing fonts**.
+
+## Versi 1
+
 Buka [Lembar.figcraft](Lembar.figcraft) melalui **File → Open** di FigCraft. Pilih halaman **Desktop · 1280** atau **Ponsel · 390**. Teks, kontrol, dan simpul diagram dapat dipilih dan disunting langsung pada panel layer. Nama Lembar, artikel, nomor ID, dan warna adalah contoh desain.
 
 ## Menelusuri prototipe
@@ -42,6 +58,6 @@ Ekspor PNG dari frame asli berukuran 1280 × 840 px dan 390 × 844 px.
 
 ## Acuan visual
 
-Desain FigCraft mengikuti **Obsidian Forge** dari `DESIGN.md` dan komposisi dashboard Stitch. Kanvas memakai `#090A0F`, panel `#12151E`, dan tombol utama indigo `#4F46E5`. Label **Draf** memakai amber, **Terbit** memakai hijau, dan pratinjau respons API memakai sian. Geist digunakan untuk antarmuka dan JetBrains Mono untuk angka, ID, serta kode. FigCraft memakai font pengganti untuk ekspor pada mesin yang belum memiliki kedua keluarga font tersebut.
+Versi 1 mengikuti gaya **Obsidian Forge**. Kanvas memakai `#090A0F`, panel `#12151E`, dan tombol utama indigo `#4F46E5`. Label **Draf** memakai amber, **Terbit** memakai hijau, dan pratinjau respons API memakai sian. Geist digunakan untuk antarmuka dan JetBrains Mono untuk angka, ID, serta kode. FigCraft memakai font pengganti untuk ekspor pada mesin yang belum memiliki kedua keluarga font tersebut.
 
 Pada desktop, ringkasan mendahului tabel artikel terbaru dan antrean draf yang berdampingan. Panel di bawahnya memperlihatkan contoh data yang tersedia melalui API publik. Pada ponsel, antrean berada di bawah daftar dan panel API diringkas menjadi endpoint serta jumlah artikel terbit.

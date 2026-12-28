@@ -50,12 +50,42 @@ Kirim badan permintaan sebagai `application/json`. ID artikel adalah bilangan bu
 |---|---|---|
 | `POST /api/owner/session` | `{"password":"…"}` | `204` dengan cookie sesi |
 | `DELETE /api/owner/session` | Cookie sesi | `204` dan cookie kedaluwarsa |
-| `GET /api/owner/articles` | Cookie sesi | `200`, array berisi `id`, `title`, `status` untuk semua artikel |
-| `GET /api/owner/articles/{id}` | Cookie sesi | `200`, objek berisi `id`, `title`, `body_md`, `status` |
+| `GET /api/owner/articles` | Cookie sesi | `200`, array semua artikel dengan `status` dan detail portofolio |
+| `GET /api/owner/articles/{id}` | Cookie sesi | `200`, isi yang sama ditambah `body_md` |
 | `POST /api/owner/articles` | Cookie sesi, `title`, `body_md`, `status` opsional | `201`, detail tersimpan dan header `Location`. Status awal `draft`. |
 | `PUT /api/owner/articles/{id}` | Cookie sesi, `title`, `body_md`, `status` opsional | `200`, detail dengan ID semula. Menghilangkan properti `status` mempertahankan status tersimpan. |
-| `GET /api/articles` | — | `200`, array berisi `id`, `title` untuk artikel `publish` |
-| `GET /api/articles/{id}` | — | `200`, objek berisi `id`, `title`, `body_md` |
+| `DELETE /api/owner/articles/{id}` | Cookie sesi | `204`. Artikel dan sampulnya terhapus permanen. ID tidak dipakai lagi. |
+| `GET /api/articles` | — | `200`, array artikel `publish`, dengan tanggal terbit terbaru lebih dulu |
+| `GET /api/articles/{id atau slug}` | — | `200`, objek yang sama ditambah `body_md` |
+
+Contoh isi daftar publik:
+
+```json
+[{"id":1,"slug":"belajar-go","title":"Belajar Go","summary":"Catatan singkat.","tags":["Go"],
+  "cover":"/api/articles/1/cover","published_at":"2026-06-10","updated_at":"2026-06-10T03:00:00Z","reading_minutes":4}]
+```
+
+`cover` dan `published_at` tidak disertakan jika kosong. URL sampul relatif terhadap origin layanan ini.
+
+`POST` dan `PUT` juga menerima `slug`, `summary`, `tags` (array), dan `published_at` (`YYYY-MM-DD`). Properti yang dihilangkan mempertahankan nilai tersimpan. Slug kosong dibuat dari judul dan diberi akhiran angka jika sudah dipakai. Slug pilihan pemilik yang sudah dipakai menghasilkan `422`. Tanggal terbit diisi otomatis saat artikel pertama kali terbit. Badan permintaan dibatasi hingga 32 MiB dan menghasilkan `413` jika melebihinya.
+
+## Membaca dari situs portofolio
+
+Rute publik mengirim `Access-Control-Allow-Origin: *`, sehingga situs statis dapat membacanya dari peramban. Rute pemilik tidak mengirim header ini.
+
+```js
+const cms = 'https://cms.contoh.id'
+const articles = await fetch(cms + '/api/articles').then(response => response.json())
+const article = await fetch(cms + '/api/articles/' + slug).then(response => response.json())
+```
+
+`body_md` adalah Markdown dan dapat memuat gambar data URL. Situs perlu merendernya dengan HTML mentah dinonaktifkan.
+
+## Migrasi
+
+Layanan menambahkan kolom baru ke basis data versi sebelumnya saat pertama dijalankan. Artikel lama mendapat slug dari judul. Tanggal terbitnya tetap kosong sampai pemilik mengisinya atau menyimpan artikel terbit itu lagi. Salin berkas SQLite sebelum memperbarui layanan.
+
+## Penyimpanan
 
 Judul disimpan setelah spasi tepinya dipangkas. Markdown tersimpan persis seperti teks yang dikirim, termasuk spasi tepi, indentasi, dan akhir baris. Setiap artikel dapat berstatus `draft` atau `publish`. Status baru, sampul, dan revisi berlaku bersama setelah commit SQLite berhasil.
 

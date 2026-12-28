@@ -32,6 +32,8 @@
 
 - Pemilik dapat membuat artikel, memilih artikel tersimpan dari panel, dan menyuntingnya dalam status \`draft\` maupun \`publish\`\.
 - Sesuai rancangan penyimpanan PRD, editor visual memuat judul, isi, sampul opsional, dan status terakhir yang berhasil disimpan\. Revisi disimpan pada artikel yang sama\.
+- Pemilik dapat mengisi ringkasan, tag, slug, dan tanggal terbit. Slug kosong dibuat dari judul. Tanggal terbit kosong diisi saat artikel pertama kali terbit.
+- Pemilik dapat mencari artikel, menyaringnya menurut status, dan menghapusnya setelah konfirmasi.
 - Panel menunjukkan kolom yang perlu diperbaiki jika judul atau isi tidak valid\. Jika penyimpanan gagal, masukan tetap tersedia selama editor masih terbuka dan pemilik dapat mencoba menyimpan kembali\.
 
 ### Edge Case
@@ -61,7 +63,7 @@
 ### Perilaku
 
 - Grid artikel menampilkan sampul atau ikon dokumen. Pemilik dapat memilih, mengganti, atau menghapus sampul di formulir artikel.
-- Editor mendukung tebal, miring, daftar, dan gambar sisipan. Gambar sampul dan isi dikompres di peramban.
+- Editor mendukung judul bagian, tebal, miring, tautan, daftar, kutipan, dan gambar sisipan. Gambar sampul dan isi dikompres di peramban.
 - Editor mendukung penulisan kode\. Rancangan editor PRD menggunakan blok kode berpagar dalam Markdown agar baris dan indentasi tetap tersimpan\.
 - Untuk memenuhi keinginan menempatkan diagram secara terbatas, editor menyimpan sumber Mermaid sebagai teks dan menyediakan pratinjau lokal untuk \`flowchart\` dan \`erDiagram\` bersintaks sederhana\.
 - Jika pratinjau tidak tersedia untuk suatu blok, editor menampilkan sumber blok tersebut sebagai teks tanpa menghalangi penyimpanan\.
@@ -121,7 +123,7 @@
 ### Perilaku
 
 - Semua aplikasi membaca kumpulan artikel \`publish\` yang sama, tanpa pemilihan aplikasi tujuan\.
-- Menurut kontrak baca PRD, \`GET /api/articles\` mengembalikan daftar berisi ID dan judul; \`GET /api/articles/\{id\}\` mengembalikan ID, judul, dan isi Markdown\.
+- Menurut kontrak baca PRD, \`GET /api/articles\` mengembalikan daftar berisi ID, slug, judul, ringkasan, tag, sampul, tanggal terbit, dan waktu baca, dengan tanggal terbaru lebih dulu; \`GET /api/articles/\{id\}\` menerima ID atau slug dan menambahkan isi Markdown\. Situs dari origin lain dapat membaca kedua rute langsung dari peramban\.
 - API memeriksa status terbit pada daftar maupun detail dan tidak menyediakan operasi tulis kepada aplikasi konsumen\.
 
 ### Edge Case

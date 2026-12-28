@@ -29,6 +29,8 @@ Versi pertama mencakup panel pemilik, penyimpanan artikel, pengaturan status, ed
 
 Pemilik menulis di editor visual dengan format tebal, miring, daftar, kode, diagram, dan gambar sisipan. Sampul opsional tampil pada kartu di grid artikel. Panel mengompres gambar sebelum menyimpan. API mempertahankan format Markdown untuk aplikasi pembaca.
 
+Aplikasi pembaca pertama adalah situs portofolio pemilik. Setiap artikel memiliki slug, ringkasan, tag, tanggal terbit, dan perkiraan waktu baca agar situs dapat membuat daftar dan halaman detail tanpa mengolah isi. Pemilik dapat mencari, menyaring, dan menghapus artikel.
+
 ## Alur Pengguna
 
 **Delegated AI decision** — Gunakan alur berikut agar tindakan *menyimpan* tidak tanpa sengaja berarti *menerbitkan*. Batasnya satu pemilik dan satu versi tersimpan per artikel, tanpa alur persetujuan editorial.
@@ -102,7 +104,7 @@ Belum ada estimasi terverifikasi mengenai jumlah artikel, ukuran tulisan, atau f
 
 **Delegated AI decision** — Gunakan satu layanan Go dengan penyimpanan SQLite pada volume persisten dan satu panel Vue. Pilihan ini membatasi komponen operasional untuk versi satu pemilik; rancangan awal tidak ditujukan untuk beberapa instans penulis yang berbagi berkas basis data.
 
-**Delegated AI decision** — Pisahkan rute panel yang memerlukan sesi pemilik dari `GET /api/articles` dan `GET /api/articles/{id}`. Daftar mengembalikan ID dan judul; detail menambahkan isi Markdown. Terapkan filter `status = 'publish'` pada kedua kueri agar ID yang diketahui tidak membuka akses ke draf. Kirim respons baca dengan `Cache-Control: no-store` agar cache HTTP tidak terus menyajikan artikel yang ditarik; ini tidak dapat menghapus konten yang telah disalin sendiri oleh klien.
+**Delegated AI decision** — Pisahkan rute panel yang memerlukan sesi pemilik dari `GET /api/articles` dan `GET /api/articles/{id}`. Daftar mengembalikan ID, judul, dan detail portofolio; permintaan detail menambahkan isi Markdown dan menerima ID atau slug. Rute baca mengizinkan semua origin karena hanya memuat artikel terbit. Terapkan filter `status = 'publish'` pada kedua kueri agar ID yang diketahui tidak membuka akses ke draf. Kirim respons baca dengan `Cache-Control: no-store` agar cache HTTP tidak terus menyajikan artikel yang ditarik; ini tidak dapat menghapus konten yang telah disalin sendiri oleh klien.
 
 **Delegated AI decision** — Untuk editor, simpan blok kode berpagar sebagai Markdown. Batasi pratinjau diagram pada blok Mermaid lokal berjenis `flowchart` dan `erDiagram` dengan sintaks sederhana. Jika blok tidak didukung, tampilkan sumbernya sebagai teks. API tetap mengirim Markdown, bukan gambar atau HTML siap eksekusi.
 
@@ -119,6 +121,15 @@ Belum ada estimasi terverifikasi mengenai jumlah artikel, ukuran tulisan, atau f
 | `article` | `title` | `TEXT` | — | NOT NULL | Panjang setelah trim 1–200 karakter |
 | `article` | `body_md` | `TEXT` | — | NOT NULL | Tidak kosong setelah trim; indentasi teks asli dipertahankan |
 | `article` | `status` | `TEXT` | — | NOT NULL | `DEFAULT 'draft'`; hanya `draft` atau `publish` |
+| `article` | `slug` | `TEXT` | Unik | NULL hanya sebelum migrasi | Huruf kecil, angka, dan tanda hubung; minimal satu huruf |
+| `article` | `summary` | `TEXT` | — | NOT NULL | Maksimal 300 karakter |
+| `article` | `tags` | `TEXT` | — | NOT NULL | Array JSON, maksimal 10 tag |
+| `article` | `published_at` | `TEXT` | — | NOT NULL | `YYYY-MM-DD`, atau kosong sebelum pertama terbit |
+| `article` | `updated_at` | `TEXT` | — | NOT NULL | Waktu simpan terakhir dalam UTC |
+| `article` | `reading_minutes` | `INTEGER` | — | NOT NULL | Dihitung saat menyimpan, 200 kata per menit |
+| `article_cover` | `article_id` | `INTEGER` | PK, FK → `article.id` | NOT NULL | `ON DELETE CASCADE` |
+| `article_cover` | `mime`, `image` | `TEXT`, `BLOB` | — | NOT NULL | JPG, PNG, atau WebP hingga 2 MiB |
+| `deleted_article` | `id` | `INTEGER` | PK | NOT NULL | ID yang sudah dihapus dan tidak dipakai lagi |
 
 ```mermaid
 erDiagram

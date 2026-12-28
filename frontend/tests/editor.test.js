@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { emptyArticle, fieldsOf, validateArticle } from '../src/editor.js'
+import { changesOf, emptyArticle, fieldsOf, matchesArticle, slugify, validateArticle } from '../src/editor.js'
 import { previewMarkdown } from '../src/markdown.js'
 import { usePanel } from '../src/usePanel.js'
 import { ApiError } from '../src/api.js'
@@ -58,4 +58,23 @@ test('T6 — pratinjau Markdown menjaga kode sebagai teks dan memblokir sumber l
   assert.match(html, /    contoh\(\)\n/)
   assert.match(html, /sequenceDiagram/)
   assert.match(html, /click A/)
+})
+
+test('detail portofolio — hanya perubahan yang dikirim dan masukan diperiksa', () => {
+  const saved = fieldsOf({ title: 'Go', body_md: 'Isi', status: 'publish', slug: 'go', tags: ['Go', 'API'], published_at: '2026-06-10' })
+  assert.equal(saved.tags, 'Go, API')
+  assert.deepEqual(changesOf(saved, saved), { title: 'Go', body_md: 'Isi', status: 'publish' })
+  assert.deepEqual(changesOf({ ...saved, tags: '', summary: 'Baru' }, saved), { title: 'Go', body_md: 'Isi', status: 'publish', tags: [], summary: 'Baru' })
+  const wrong = { ...saved, slug: '2026', summary: 'a'.repeat(301), tags: 'x'.repeat(41) }
+  assert.deepEqual(Object.keys(validateArticle(wrong)), ['slug', 'summary', 'tags'])
+  assert.deepEqual(validateArticle(saved), {})
+  assert.deepEqual(['Belajar Go!', '字', '2026'].map(slugify), ['belajar-go', 'artikel', 'artikel-2026'])
+  assert.ok(matchesArticle({ title: 'Menata Go', tags: ['Backend'] }, ' go BACK'))
+  assert.ok(!matchesArticle({ title: 'Menata Go' }, 'vue'))
+})
+
+test('tautan — hanya alamat halaman dan surel yang aktif', () => {
+  const { html } = previewMarkdown('[a](https://contoh.id) [b](javascript:alert(1)) [c](data:text/html,x) [d](//contoh.id) [e](/tentang) https://contoh.id')
+  assert.deepEqual([...html.matchAll(/href="([^"]+)"/g)].map(match => match[1]), ['https://contoh.id', '/tentang'])
+  assert.match(html, /target="_blank" rel="noopener noreferrer"/)
 })

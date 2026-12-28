@@ -2,7 +2,17 @@ import MarkdownIt from 'markdown-it'
 
 export const isArticleImage = url => /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+={0,2}$/i.test(url)
 
-export function localImages(parser) {
+// Links are limited to pages and mail; script and data URLs never become a link.
+export const isArticleLink = url => /^(?:https?:\/\/|mailto:|\/(?!\/)|#)/i.test(url)
+
+export function articleParser() {
+  const parser = localImages(new MarkdownIt({ html: false, linkify: false }).disable('autolink'))
+  const validate = parser.validateLink
+  parser.validateLink = url => validate(url) && (isArticleLink(url) || isArticleImage(url))
+  return parser
+}
+
+function localImages(parser) {
   const fallback = parser.renderer.rules.image
   parser.renderer.rules.image = (tokens, index, ...args) => {
     const token = tokens[index]
@@ -12,7 +22,7 @@ export function localImages(parser) {
   return parser
 }
 
-const parser = localImages(new MarkdownIt({ html: false }).disable(['link', 'autolink']))
+const parser = articleParser()
 
 // Keep the original spelling of untouched blocks (including fenced code and diagrams).
 export function loadDocument(root, source) {
@@ -44,6 +54,17 @@ function escapeText(text) {
   return text.replace(/([\\`*_~\[\]<>#!|])/g, '\\$1').replace(/^(\s*)([-+]|\d+[.)])(?=\s)/gm, '$1\\$2')
 }
 
+// Browsers write new lines in a code block as <br> or nested blocks.
+export function codeText(node) {
+  let text = ''
+  for (const child of node.childNodes) {
+    if (child.nodeType === Node.TEXT_NODE) text += child.data
+    else if (child.nodeName === 'BR') text += '\n'
+    else text += (/^(DIV|P)$/.test(child.nodeName) && text && !text.endsWith('\n') ? '\n' : '') + codeText(child)
+  }
+  return text
+}
+
 function marked(content, marker) {
   if (!content.trim()) return content
   return content.replace(/^(\s*)([\s\S]*?)(\s*)$/, (_, start, inner, end) => start + marker + inner + marker + end)
@@ -60,9 +81,14 @@ export function writeDocument(root, originals) {
       case 'IMG': return isArticleImage(n.getAttribute('src') || '') ? '![' + escapeText(n.alt) + '](' + n.getAttribute('src') + ')' : ''
       case 'STRONG': case 'B': return marked(content(), '**')
       case 'EM': case 'I': return marked(content(), '*')
+      case 'A': {
+        const href = n.getAttribute('href') || ''
+        if (!isArticleLink(href) || !content().trim()) return content()
+        return '[' + content() + '](' + href.replace(/[\s()<>\\]/g, character => '%' + character.charCodeAt(0).toString(16).padStart(2, '0')) + ')'
+      }
       case 'BR': return '  \n'
       case 'PRE': {
-        const code = n.textContent.replace(/\n$/, '')
+        const code = codeText(n).replace(/\n$/, '')
         const fence = '`'.repeat(Math.max(3, ...(code.match(/`+/g) || []).map(run => run.length + 1)))
         const language = n.firstElementChild?.className.match(/language-([\w-]+)/)?.[1] || ''
         return fence + language + '\n' + code + '\n' + fence + '\n\n'

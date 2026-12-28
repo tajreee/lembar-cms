@@ -1,7 +1,6 @@
-import MarkdownIt from 'markdown-it'
-import { localImages } from './richText.js'
+import { articleParser } from './richText.js'
 
-const markdown = localImages(new MarkdownIt({ html: false, linkify: false }).disable(['link', 'autolink']))
+const markdown = articleParser()
 const fence = markdown.renderer.rules.fence
 
 // Directives, links, HTML, image nodes and custom styles are outside the preview grammar.
@@ -15,6 +14,12 @@ function simpleDiagram(source) {
     !/(?:^|;)\s*(?:click|style|classDef|class|linkStyle|subgraph|end|direction|href|call)\b/iu.test(line) &&
     !/(?:https?|data|javascript)\s*:/iu.test(line),
   )
+}
+
+markdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
+  tokens[index].attrSet('target', '_blank')
+  tokens[index].attrSet('rel', 'noopener noreferrer')
+  return renderer.renderToken(tokens, index, options)
 }
 
 markdown.renderer.rules.fence = (tokens, index, options, env, renderer) => {

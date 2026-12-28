@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { owner } from './api.js'
-import { fieldsOf } from './editor.js'
+import { changesOf } from './editor.js'
 import { useArticleEditor } from './useArticleEditor.js'
 
 export function usePanel(api = owner) {
@@ -10,6 +10,7 @@ export function usePanel(api = owner) {
   const editor = useArticleEditor()
   const { id, form, success } = editor.state
   const message = ref('')
+  const filter = ref({ text: '', status: '' })
   let resumeEditor = false
 
   async function perform(action, failure) {
@@ -68,12 +69,19 @@ export function usePanel(api = owner) {
       return
     }
     return perform(async () => {
-      const fields = fieldsOf(form.value)
-      if (fields.cover === editor.state.saved.value.cover) delete fields.cover
-      const result = await api.save(id.value, fields)
+      const result = await api.save(id.value, changesOf(form.value, editor.state.saved.value))
       editor.acceptSave(result)
       screen.value = 'editor'
     }, editor.rejectSave)
+  }
+
+  function remove() {
+    return perform(async () => {
+      await api.remove(id.value)
+      editor.load(null)
+      articles.value = await api.list()
+      screen.value = 'list'
+    }, 'Artikel belum dapat dihapus. Coba lagi.')
   }
 
   function logout() {
@@ -84,11 +92,12 @@ export function usePanel(api = owner) {
         if (error.status !== 401) throw error
       }
       articles.value = []
+      filter.value = { text: '', status: '' }
       editor.load(null)
       resumeEditor = false
       screen.value = 'login'
     }, 'Gagal keluar. Coba lagi.')
   }
 
-  return { screen, busy, articles, message, ...editor.state, dashboard, list, login, logout, edit, open, save }
+  return { screen, busy, articles, message, filter, ...editor.state, dashboard, list, login, logout, edit, open, save, remove }
 }

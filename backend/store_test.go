@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -96,13 +97,14 @@ func TestStoreConstraintsAndPersistence(t *testing.T) {
 			}
 		})
 	}
-	want := article{ID: id, Title: "Judul", Body: markdown, Status: "draft"}
+	// Reopening gives the row inserted without a slug its generated one.
+	want := article{ID: id, Slug: "judul", Title: "Judul", Tags: []string{}, Body: markdown, Status: "draft", ReadingMinutes: 1}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
 	reopened := openTestStore(t, path)
 	got, err := readArticle(t.Context(), reopened, id, false)
-	if err != nil || got != want {
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("buka kembali: %+v, err = %v", got, err)
 	}
 }

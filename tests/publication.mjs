@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 
 async function readWithFetch(url) {
   const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10000) });
-  return { status: response.status, cache: response.headers.get('cache-control'), body: await response.text() };
+  return { status: response.status, cache: response.headers.get('cache-control'), origin: response.headers.get('access-control-allow-origin'), body: await response.text() };
 }
 
 function readWithHttp(url) {
@@ -19,6 +19,7 @@ function readWithHttp(url) {
       response.on('end', () => resolve({
         status: response.statusCode,
         cache: response.headers['cache-control'],
+        origin: response.headers['access-control-allow-origin'],
         body: Buffer.concat(chunks).toString('utf8'),
       }));
     });
@@ -45,15 +46,24 @@ if (values.status === 'publish') {
 for (const read of [readWithFetch, readWithHttp]) {
   const [list, detail] = await Promise.all([read(listURL), read(detailURL)]);
   for (const response of [list, detail]) {
+    assert.equal(response.origin, '*');
     assert.match(response.cache ?? '', /(?:^|,)\s*no-store\s*(?:,|$)/i);
   }
   assert.equal(list.status, 200);
   const matches = JSON.parse(list.body).filter((article) => article.id === id);
   if (expected) {
-    assert.deepEqual(matches, [{ id, title: expected.title }]);
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0].title, expected.title);
     assert.equal(detail.status, 200);
-    const { cover, ...article } = JSON.parse(detail.body);
-    assert.deepEqual(article, expected);
+    const { cover, body_md, ...metadata } = JSON.parse(detail.body);
+    assert.deepEqual({ id: metadata.id, title: metadata.title, body_md }, expected);
+    assert.equal(metadata.status, undefined);
+    const { cover: listCover, ...listed } = matches[0];
+    assert.deepEqual(listed, metadata);
+    assert.equal(listCover, cover);
+    const bySlug = await read(new URL(listURL.pathname + '/' + metadata.slug, listURL));
+    assert.equal(bySlug.status, 200);
+    assert.equal(bySlug.body, detail.body);
     if (cover !== undefined) {
       assert.equal(cover, detailURL.pathname + '/cover');
       const response = await read(new URL(cover, detailURL));

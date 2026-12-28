@@ -51,6 +51,6 @@ onBeforeUnmount(() => stop?.())
 </script>
 
 <template>
-  <div v-if="body.trim()" ref="content" class="markdown" v-html="output.html"></div>
-  <p v-else class="preview-empty">Pratinjau akan tampil saat Anda menulis.</p>
+  <div v-if="body.trim()" ref="content" class="prose" v-html="output.html"></div>
+  <p v-else class="preview-empty">Isi artikel masih kosong.</p>
 </template>

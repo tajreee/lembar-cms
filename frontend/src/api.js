@@ -19,7 +19,7 @@ async function request(path, method = 'GET', body) {
     const error = await response.json().catch(() => ({}))
     throw new ApiError(response.status, error?.fields)
   }
-  if (path === '/session') return
+  if (path === '/session' || response.status === 204) return
   return response.json()
 }
 
@@ -28,6 +28,7 @@ export const owner = {
   logout: () => request('/session', 'DELETE'),
   list: () => request('/articles'),
   detail: id => request(`/articles/${id}`),
+  remove: id => request(`/articles/${id}`, 'DELETE'),
   save(id, fields) {
     return id == null
       ? request('/articles', 'POST', fields)

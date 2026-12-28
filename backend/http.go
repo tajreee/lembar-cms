@@ -23,16 +23,17 @@ func newHandler(db *sql.DB, secure bool) http.Handler {
 	mux.HandleFunc("DELETE /api/owner/session", a.owner(a.logout))
 	mux.HandleFunc("GET /api/owner/articles", a.owner(a.list(false)))
 	mux.HandleFunc("POST /api/owner/articles", a.owner(a.save))
-	mux.HandleFunc("GET /api/owner/articles/{id}", a.owner(a.detail(false)))
+	mux.HandleFunc("GET /api/owner/articles/{id}", a.owner(a.detail))
 	mux.HandleFunc("PUT /api/owner/articles/{id}", a.owner(a.save))
-	mux.HandleFunc("GET /api/articles", a.list(true))
-	mux.HandleFunc("GET /api/articles/{id}", a.detail(true))
-	mux.HandleFunc("GET /api/articles/{id}/cover", a.cover(true))
+	mux.HandleFunc("DELETE /api/owner/articles/{id}", a.owner(a.remove))
+	mux.HandleFunc("GET /api/articles", anyOrigin(a.list(true)))
+	mux.HandleFunc("GET /api/articles/{id}", anyOrigin(a.publicDetail))
+	mux.HandleFunc("GET /api/articles/{id}/cover", anyOrigin(a.cover(true)))
 	mux.HandleFunc("GET /api/owner/articles/{id}/cover", a.owner(a.cover(false)))
 	for path, allow := range map[string]string{
 		"/api/owner/session":             "POST, DELETE",
 		"/api/owner/articles":            "GET, HEAD, POST",
-		"/api/owner/articles/{id}":       "GET, HEAD, PUT",
+		"/api/owner/articles/{id}":       "GET, HEAD, PUT, DELETE",
 		"/api/articles":                  "GET, HEAD",
 		"/api/articles/{id}":             "GET, HEAD",
 		"/api/articles/{id}/cover":       "GET, HEAD",
@@ -54,6 +55,14 @@ func newHandler(db *sql.DB, secure bool) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		handler.ServeHTTP(w, r)
 	})
+}
+
+// Published articles are public and need no cookie, so any site may read them.
+func anyOrigin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		next(w, r)
+	}
 }
 
 func sendJSON(w http.ResponseWriter, code int, value any) {
@@ -83,7 +92,13 @@ func readJSON(w http.ResponseWriter, r *http.Request, value any) bool {
 	}
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
-	if err := d.Decode(value); err != nil || d.Decode(new(json.RawMessage)) != io.EOF {
+	err := d.Decode(value)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		fail(w, 413, "Artikel terlalu besar. Kurangi jumlah atau ukuran gambar.")
+		return false
+	}
+	if err != nil || d.Decode(new(json.RawMessage)) != io.EOF {
 		fail(w, 400, "Data JSON tidak valid.")
 		return false
 	}

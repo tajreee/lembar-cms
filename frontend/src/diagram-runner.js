@@ -7,7 +7,7 @@ window.mermaid.initialize({
   flowchart: { htmlLabels: false, useMaxWidth: false, nodeSpacing: 20, rankSpacing: 32, padding: 10 },
   er: { useMaxWidth: false },
   theme: 'base',
-  themeVariables: { primaryColor: '#eaf0e5', primaryTextColor: '#19372e', primaryBorderColor: '#b7c4b7', lineColor: '#124e3d', fontFamily: 'Arial, sans-serif', fontSize: '14px' },
+  themeVariables: { primaryColor: '#dce0c9', primaryTextColor: '#253b30', primaryBorderColor: '#7d7259', lineColor: '#8a4630', fontFamily: 'Arial, sans-serif', fontSize: '14px' },
 })
 
 window.addEventListener('message', async event => {

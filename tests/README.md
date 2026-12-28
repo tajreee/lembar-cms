@@ -14,4 +14,4 @@ node tests/publication.mjs --base http://localhost:8080 --id 1 --status publish 
 node tests/publication.mjs --base http://localhost:8080 --id 1 --status publish --title "Artikel uji" --markdown revisi.md
 ```
 
-Setiap perintah memeriksa daftar dan detail melalui dua klien publik tanpa cookie pemilik, menggunakan Fetch dan modul HTTP Node.js. Kegagalan pemeriksaan menghasilkan kode keluar selain nol. Uji kegagalan transaksi penyimpanan di backend secara terpisah sesuai T3.
+Setiap perintah memeriksa daftar serta detail menurut ID dan slug melalui dua klien publik tanpa cookie pemilik, menggunakan Fetch dan modul HTTP Node.js. Kegagalan pemeriksaan menghasilkan kode keluar selain nol. Uji kegagalan transaksi penyimpanan di backend secara terpisah sesuai T3.
