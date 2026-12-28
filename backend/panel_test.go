@@ -8,11 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestPanelAndHealth(t *testing.T) {
-	db := openTestStore(t, filepath.Join(t.TempDir(), "test.sqlite"))
+	db := openTestStore(t, testDSN(t))
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "assets"), 0700); err != nil {
 		t.Fatal(err)
@@ -57,32 +56,5 @@ func TestPanelAndHealth(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Errorf("healthz tanpa basis data: HTTP %d", resp.StatusCode)
-	}
-}
-
-func TestBackup(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "cms.sqlite")
-	db := openTestStore(t, path)
-	if err := createOwner(db, testPassword); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := saveArticle(t.Context(), db, 0, articleChanges{Title: "Cadangan", Body: markdown}); err != nil {
-		t.Fatal(err)
-	}
-	var last string
-	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	for i := range keptBackups + 2 {
-		var err error
-		if last, err = backup(db, path, start.Add(time.Duration(i)*time.Hour)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	kept, _ := filepath.Glob(filepath.Join(filepath.Dir(last), "*"))
-	if len(kept) != keptBackups || kept[len(kept)-1] != last {
-		t.Fatalf("cadangan tersisa: %v", kept)
-	}
-	restored, err := readArticle(t.Context(), openTestStore(t, last), 1, false)
-	if err != nil || restored.Body != markdown {
-		t.Fatalf("isi cadangan: %+v, err = %v", restored, err)
 	}
 }

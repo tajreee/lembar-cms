@@ -19,7 +19,7 @@ Dependensi: Tidak ada dependensi yang dicatat.
 
 ### Langkah Implementasi
 
-- [ ] Hubungkan layanan Go ke SQLite pada volume persisten dan aktifkan pemeriksaan foreign key pada setiap koneksi\.
+- [ ] Hubungkan layanan Go ke PostgreSQL pada volume persisten dan terapkan foreign key pada skema\.
 - [ ] Buat skema owner dengan ID tunggal bernilai 1 dan password\_hash wajib terisi\. Buat skema article dengan ID stabil, owner\_id, title, body\_md, dan status; semua kolom wajib terisi\.
 - [ ] Terapkan relasi ke owner dengan ON DELETE RESTRICT, batas judul 1–200 karakter setelah trim, isi tidak kosong setelah trim, dan status draft atau publish dengan default draft\. Pertahankan teks asli body\_md\.
 
@@ -173,7 +173,7 @@ Dependensi: T4, T5, T6
 ## Rekomendasi
 
 - Delegated AI decision — Bagi pekerjaan menjadi empat fase agar batas akses dan integritas penyimpanan dapat diuji sebelum panel bergantung padanya\. Operasi pengelolaan dan API baca dapat dikerjakan terpisah setelah skema tersedia; uji dua klien kemudian memeriksa perilaku gabungannya\. Fase ini adalah urutan implementasi, bukan tahap persetujuan\. Konfirmasi tetap sekali pada ringkasan proyek di aplikasi; detail desain yang tersisa didelegasikan\.
-- Delegated AI decision — Mengikuti PRD/SPEC, gunakan satu layanan Go dan SQLite pada volume persisten dengan satu identitas pemilik\. Ini menjaga operasi versi pribadi tetap sederhana; rancangan tidak mencakup pendaftaran, banyak pemilik, atau beberapa instans penulis yang berbagi berkas basis data\.
+- Delegated AI decision — Mengikuti PRD/SPEC, gunakan satu layanan Go dan PostgreSQL pada volume persisten dengan satu identitas pemilik\. Ini menjaga operasi versi pribadi tetap sederhana; rancangan tidak mencakup pendaftaran, banyak pemilik, atau beberapa instans layanan\.
 - Delegated AI decision — Mengikuti PRD/SPEC, gunakan sesi pemilik dan hash sandi adaptif untuk memisahkan hak kelola dari akses baca\. Pemeriksaan sesi berlaku di backend pada seluruh operasi pengelolaan, bukan hanya pada navigasi Vue\.
 - Delegated AI decision — Mengikuti PRD/SPEC, gunakan default draft, ID stabil, dan satu transaksi untuk judul, isi, serta status agar simpan gagal tidak mengubah publikasi sebagian\. Hanya ada satu versi tersimpan per artikel; menyimpan revisi pada status publish langsung memperbarui isi untuk permintaan berikutnya\.
 - Delegated AI decision — Mengikuti PRD/SPEC, simpan Markdown sebagai sumber, termasuk blok kode dan diagram\. Batasi rendering diagram pada pratinjau lokal flowchart dan erDiagram sederhana agar kegagalan rendering tidak menghambat penulisan; tidak ada eksekusi kode, editor diagram visual, atau fallback eksternal maupun berbayar\.

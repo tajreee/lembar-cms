@@ -102,7 +102,7 @@ Belum ada estimasi terverifikasi mengenai jumlah artikel, ukuran tulisan, atau f
 
 ## Rekomendasi Teknis
 
-**Delegated AI decision** — Gunakan satu layanan Go dengan penyimpanan SQLite pada volume persisten dan satu panel Vue. Pilihan ini membatasi komponen operasional untuk versi satu pemilik; rancangan awal tidak ditujukan untuk beberapa instans penulis yang berbagi berkas basis data.
+**Keputusan pemilik** — Gunakan satu layanan Go, basis data PostgreSQL pada volume persisten, dan satu panel Vue. PostgreSQL menggantikan SQLite sejak 28 Desember 2026. Rancangan tetap untuk satu instans layanan karena sesi pemilik tersimpan di memorinya.
 
 **Delegated AI decision** — Pisahkan rute panel yang memerlukan sesi pemilik dari `GET /api/articles` dan `GET /api/articles/{id}`. Daftar mengembalikan ID, judul, dan detail portofolio; permintaan detail menambahkan isi Markdown dan menerima ID atau slug. Rute baca mengizinkan semua origin karena hanya memuat artikel terbit. Terapkan filter `status = 'publish'` pada kedua kueri agar ID yang diketahui tidak membuka akses ke draf. Kirim respons baca dengan `Cache-Control: no-store` agar cache HTTP tidak terus menyajikan artikel yang ditarik; ini tidak dapat menghapus konten yang telah disalin sendiri oleh klien.
 
@@ -110,40 +110,39 @@ Belum ada estimasi terverifikasi mengenai jumlah artikel, ukuran tulisan, atau f
 
 ### Rancangan data dan entitas
 
-**Delegated AI decision** — Gunakan entitas `owner` tunggal untuk identitas panel dan `article` untuk artikel. Relasi ini memperjelas kepemilikan tanpa menambahkan pendaftaran, peran, atau tabel aplikasi tujuan. Semua kolom wajib terisi.
+**Delegated AI decision** — Gunakan entitas `owner` tunggal untuk identitas panel dan `article` untuk artikel. Relasi ini memperjelas kepemilikan tanpa menambahkan pendaftaran, peran, atau tabel aplikasi tujuan. Semua kolom wajib terisi, kecuali tanggal terbit pada artikel yang belum pernah terbit.
 
-| Entitas | Kolom | Tipe SQLite | Kunci / relasi | Nullability | Constraint |
+| Entitas | Kolom | Tipe PostgreSQL | Kunci / relasi | Nullability | Constraint |
 |---|---|---|---|---|---|
-| `owner` | `id` | `INTEGER` | PK | NOT NULL | `CHECK (id = 1)`; maksimal satu pemilik |
-| `owner` | `password_hash` | `TEXT` | — | NOT NULL | Hash sandi adaptif, bukan sandi asli; tidak kosong |
-| `article` | `id` | `INTEGER` | PK | NOT NULL | ID dibuat saat penyimpanan pertama dan dipertahankan saat disunting |
-| `article` | `owner_id` | `INTEGER` | FK → `owner.id` | NOT NULL | Integritas FK aktif; `ON DELETE RESTRICT` |
-| `article` | `title` | `TEXT` | — | NOT NULL | Panjang setelah trim 1–200 karakter |
-| `article` | `body_md` | `TEXT` | — | NOT NULL | Tidak kosong setelah trim; indentasi teks asli dipertahankan |
-| `article` | `status` | `TEXT` | — | NOT NULL | `DEFAULT 'draft'`; hanya `draft` atau `publish` |
-| `article` | `slug` | `TEXT` | Unik | NULL hanya sebelum migrasi | Huruf kecil, angka, dan tanda hubung; minimal satu huruf |
-| `article` | `summary` | `TEXT` | — | NOT NULL | Maksimal 300 karakter |
-| `article` | `tags` | `TEXT` | — | NOT NULL | Array JSON, maksimal 10 tag |
-| `article` | `published_at` | `TEXT` | — | NOT NULL | `YYYY-MM-DD`, atau kosong sebelum pertama terbit |
-| `article` | `updated_at` | `TEXT` | — | NOT NULL | Waktu simpan terakhir dalam UTC |
-| `article` | `reading_minutes` | `INTEGER` | — | NOT NULL | Dihitung saat menyimpan, 200 kata per menit |
-| `article_cover` | `article_id` | `INTEGER` | PK, FK → `article.id` | NOT NULL | `ON DELETE CASCADE` |
-| `article_cover` | `mime`, `image` | `TEXT`, `BLOB` | — | NOT NULL | JPG, PNG, atau WebP hingga 2 MiB |
-| `deleted_article` | `id` | `INTEGER` | PK | NOT NULL | ID yang sudah dihapus dan tidak dipakai lagi |
+| `owner` | `id` | `smallint` | PK | NOT NULL | `CHECK (id = 1)`; maksimal satu pemilik |
+| `owner` | `password_hash` | `text` | — | NOT NULL | Hash sandi adaptif, bukan sandi asli; tidak kosong |
+| `article` | `id` | `bigint` | PK | NOT NULL | Identity; dipertahankan saat disunting dan tidak dipakai lagi setelah dihapus |
+| `article` | `owner_id` | `smallint` | FK → `owner.id` | NOT NULL | `ON DELETE RESTRICT` |
+| `article` | `title` | `text` | — | NOT NULL | Panjang setelah trim 1–200 karakter |
+| `article` | `body_md` | `text` | — | NOT NULL | Tidak kosong setelah trim; indentasi teks asli dipertahankan |
+| `article` | `status` | `text` | — | NOT NULL | `DEFAULT 'draft'`; hanya `draft` atau `publish` |
+| `article` | `slug` | `text` | Unik | NOT NULL | Huruf kecil, angka, dan tanda hubung; minimal satu huruf |
+| `article` | `summary` | `text` | — | NOT NULL | Maksimal 300 karakter |
+| `article` | `tags` | `jsonb` | — | NOT NULL | Array JSON, maksimal 10 tag |
+| `article` | `published_at` | `date` | — | NULL sebelum pertama terbit | API mengirim `YYYY-MM-DD` |
+| `article` | `updated_at` | `timestamptz` | — | NOT NULL | Waktu simpan terakhir; API mengirim UTC |
+| `article` | `reading_minutes` | `integer` | — | NOT NULL | Dihitung saat menyimpan, 200 kata per menit |
+| `article_cover` | `article_id` | `bigint` | PK, FK → `article.id` | NOT NULL | `ON DELETE CASCADE` |
+| `article_cover` | `mime`, `image` | `text`, `bytea` | — | NOT NULL | JPG, PNG, atau WebP hingga 2 MiB |
 
 ```mermaid
 erDiagram
     OWNER ||--o{ ARTICLE : memiliki
     OWNER {
-        INTEGER id PK
-        TEXT password_hash
+        smallint id PK
+        text password_hash
     }
     ARTICLE {
-        INTEGER id PK
-        INTEGER owner_id FK
-        TEXT title
-        TEXT body_md
-        TEXT status
+        bigint id PK
+        smallint owner_id FK
+        text title
+        text body_md
+        text status
     }
 ```
 

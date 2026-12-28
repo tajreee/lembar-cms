@@ -1,13 +1,23 @@
 # Layanan CMS
 
-Jalankan perintah berikut dari direktori `backend/` dengan Go 1.25 atau lebih baru. Driver SQLite disertakan dalam modul Go dan dapat dibangun dengan `CGO_ENABLED=0`.
+Jalankan perintah berikut dari direktori `backend/` dengan Go 1.25 atau lebih baru. Artikel tersimpan di PostgreSQL 18. Driver pgx dapat dibangun dengan `CGO_ENABLED=0`.
+
+## Siapkan basis data
+
+`compose.dev.yaml` menjalankan PostgreSQL untuk pengembangan di `127.0.0.1:5433`. Sandinya hanya untuk komputer lokal.
+
+```powershell
+docker compose -f ../compose.dev.yaml up -d --wait
+$env:CMS_DATABASE_URL = 'postgres://cms:cms@127.0.0.1:5433/cms'
+```
+
+Layanan membuat tabel yang belum ada saat dijalankan.
 
 ## Siapkan pemilik pertama
 
-Pilih lokasi berkas SQLite pada volume persisten. Contoh PowerShell ini memakai berkas di direktori kerja, meminta sandi dengan masukan tersembunyi, dan menghapus variabel sandi sesudah perintah selesai.
+Contoh ini meminta sandi dengan masukan tersembunyi dan menghapus variabel sandi sesudah perintah selesai.
 
 ```powershell
-$env:CMS_DB_PATH = Join-Path (Get-Location) 'data/cms.sqlite'
 $sandi = Read-Host 'Sandi pemilik' -AsSecureString
 try {
     $env:CMS_OWNER_PASSWORD = [System.Net.NetworkCredential]::new('', $sandi).Password
@@ -18,7 +28,7 @@ try {
 }
 ```
 
-`init-owner` membuat direktori, skema, dan satu pemilik dengan ID 1. Gunakan sandi sepanjang 1–72 byte UTF-8. SQLite menyimpan hash bcrypt. Menjalankan inisialisasi lagi pada basis data yang sudah memiliki pemilik menghasilkan kesalahan dan mempertahankan kredensial semula.
+`init-owner` membuat satu pemilik dengan ID 1. Gunakan sandi sepanjang 1–72 byte UTF-8. PostgreSQL menyimpan hash bcrypt. Menjalankan inisialisasi lagi menghasilkan kesalahan dan mempertahankan sandi semula. Sebelum pemilik dibuat, layanan tetap berjalan tetapi semua percobaan masuk ditolak.
 
 ## Jalankan dan bangun
 
@@ -35,15 +45,15 @@ go build -o cms.exe .
 
 | Variabel | Nilai bawaan | Kegunaan |
 |---|---|---|
-| `CMS_DB_PATH` | `data/cms.sqlite` | Jalur relatif terhadap direktori kerja atau jalur absolut. Gunakan lokasi yang sama saat inisialisasi dan setiap kali menjalankan layanan. |
+| `CMS_DATABASE_URL` | — | URL PostgreSQL. Jika kosong, layanan membaca `PGHOST`, `PGUSER`, `PGPASSWORD`, dan `PGDATABASE`. |
 | `CMS_ADDR` | `127.0.0.1:8080` | Alamat dan port untuk HTTP. |
 | `CMS_COOKIE_SECURE` | `false` | Setel ke `true` saat proxy melayani panel melalui HTTPS agar peramban hanya mengirim cookie melalui HTTPS. |
 | `CMS_PANEL_DIR` | — | Direktori hasil build panel. Jika diisi, layanan juga menyajikan panel di `/`. |
 | `CMS_OWNER_PASSWORD` | — | Sandi khusus perintah `init-owner`. |
 
-`go run . backup` menyimpan salinan basis data di direktori `backups` di sebelah berkas SQLite, juga saat layanan berjalan. `GET /healthz` memeriksa layanan dan basis data. Panduan container dan CI/CD ada di [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md).
+`GET /healthz` memeriksa layanan dan basis data. Panduan container, cadangan, dan CI/CD ada di [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md).
 
-Jalankan satu instans layanan per berkas SQLite. Arahkan proxy `/api` pada origin panel Vue ke layanan ini. Cookie sesi berlaku selama 12 jam dengan atribut `HttpOnly`, `SameSite=Strict`, dan path `/api/owner`. Keluar mencabut sesi tersebut. Restart layanan mengakhiri semua sesi. Pemilik dapat masuk kembali dan membuka artikel yang sudah tersimpan.
+Jalankan satu instans layanan karena sesi pemilik tersimpan di memorinya. Arahkan proxy `/api` pada origin panel Vue ke layanan ini. Cookie sesi berlaku selama 12 jam dengan atribut `HttpOnly`, `SameSite=Strict`, dan path `/api/owner`. Keluar mencabut sesi tersebut. Restart layanan mengakhiri semua sesi. Pemilik dapat masuk kembali dan membuka artikel yang sudah tersimpan.
 
 ## Kontrak HTTP
 
@@ -86,21 +96,22 @@ const article = await fetch(cms + '/api/articles/' + slug).then(response => resp
 
 ## Migrasi
 
-Layanan menambahkan kolom baru ke basis data versi sebelumnya saat pertama dijalankan. Artikel lama mendapat slug dari judul. Tanggal terbitnya tetap kosong sampai pemilik mengisinya atau menyimpan artikel terbit itu lagi. Salin berkas SQLite sebelum memperbarui layanan.
+`schema.sql` hanya membuat tabel yang belum ada. Perubahan kolom pada tabel yang sudah ada memerlukan langkah migrasi tersendiri. Versi awal memakai SQLite. Berkas `backend/data/cms.sqlite` dari versi itu tidak dibaca lagi dan tidak dipindahkan otomatis.
 
 ## Penyimpanan
 
-Judul disimpan setelah spasi tepinya dipangkas. Markdown tersimpan persis seperti teks yang dikirim, termasuk spasi tepi, indentasi, dan akhir baris. Setiap artikel dapat berstatus `draft` atau `publish`. Status baru, sampul, dan revisi berlaku bersama setelah commit SQLite berhasil.
+Judul disimpan setelah spasi tepinya dipangkas. Markdown tersimpan persis seperti teks yang dikirim, termasuk spasi tepi, indentasi, dan akhir baris. Setiap artikel dapat berstatus `draft` atau `publish`. Status baru, sampul, dan revisi berlaku bersama setelah commit PostgreSQL berhasil. Penyimpanan berjalan satu per satu agar slug tetap unik, sedangkan pembacaan tidak menunggu. Teks yang memuat karakter NUL ditolak dengan `422`.
 
-Saat membuat atau menyunting artikel, `cover` menerima data URL JPG, PNG, atau WebP dengan data gambar hingga 2 MiB. Hilangkan kolom untuk mempertahankan sampul dan kirim string kosong untuk menghapusnya. SQLite menyimpan satu berkas biner per sampul. Daftar dan detail pemilik menyertakan URL `/api/owner/articles/{id}/cover` jika ada sampul. Detail publik menyertakan `/api/articles/{id}/cover` hanya saat artikel terbit. Setelah penarikan, berkas publik mengembalikan 404.
+Saat membuat atau menyunting artikel, `cover` menerima data URL JPG, PNG, atau WebP dengan data gambar hingga 2 MiB. Hilangkan kolom untuk mempertahankan sampul dan kirim string kosong untuk menghapusnya. PostgreSQL menyimpan satu berkas biner per sampul. Daftar dan detail pemilik menyertakan URL `/api/owner/articles/{id}/cover` jika ada sampul. Detail publik menyertakan `/api/articles/{id}/cover` hanya saat artikel terbit. Setelah penarikan, berkas publik mengembalikan 404.
 
 Validasi mengembalikan `422` dengan nama kolom yang perlu diperbaiki, misalnya `{"error":"Periksa kolom artikel.","fields":{"body_md":"Isi artikel wajib diisi."}}`. Sesi tidak sah menghasilkan `401`. Detail publik untuk artikel draf dan ID yang tidak ada sama-sama mengembalikan `404` dengan badan identik.
 
 ## Uji
 
 ```powershell
+$env:CMS_TEST_DATABASE_URL = 'postgres://cms:cms@127.0.0.1:5433/cms'
 go test -v -count=1 ./...
 go vet ./...
 ```
 
-Setiap uji membuat basis data SQLite sendiri melalui `t.TempDir()`. Pengujian mencakup pembukaan ulang berkas, constraint skema pada koneksi berbeda, penolakan sesi tidak sah, validasi artikel, dan visibilitas dari dua klien HTTP. Uji penarikan memicu kegagalan **saat commit** dengan foreign key tertunda pada basis data uji, lalu membandingkan ketiga nilai artikel sebelum dan sesudah percobaan ulang.
+Setiap uji membuat skema PostgreSQL sendiri dan menghapusnya setelah selesai, sehingga artikel di basis data pengembangan tidak tersentuh. Pengujian mencakup pembukaan ulang koneksi, constraint skema, penyimpanan bersamaan, penolakan sesi tidak sah, validasi artikel, dan visibilitas dari dua klien HTTP. Uji penarikan memicu kegagalan **saat commit** dengan foreign key tertunda pada skema uji, lalu membandingkan ketiga nilai artikel sebelum dan sesudah percobaan ulang.

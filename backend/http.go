@@ -80,7 +80,7 @@ func storeError(w http.ResponseWriter, err error) {
 		fail(w, 404, "Artikel tidak ditemukan.")
 		return
 	}
-	log.Printf("SQLite: %v", err)
+	log.Printf("PostgreSQL: %v", err)
 	fail(w, 500, "Basis data tidak dapat memproses permintaan.")
 }
 

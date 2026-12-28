@@ -1,10 +1,8 @@
 package main
 
 import (
-	"database/sql"
 	"encoding/json"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -130,28 +128,20 @@ func TestOversizedArticle(t *testing.T) {
 	owner.request(t, "GET", ownerArticles, nil, 200).equalsJSON(t, []payload{})
 }
 
-func TestMigrateFirstRelease(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "lama.sqlite")
-	old, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	execSQL(t, old, `CREATE TABLE owner (id INTEGER PRIMARY KEY, password_hash TEXT NOT NULL) STRICT;
-		CREATE TABLE article (id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES owner(id), title TEXT NOT NULL,
-			body_md TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft') STRICT;
-		INSERT INTO owner VALUES (1,'hash');`)
-	execSQL(t, old, "INSERT INTO article VALUES (3,1,'Sama',?,'publish'),(7,1,'Sama',?,'draft')", markdown, markdown)
-	if err := old.Close(); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 { // the second open must change nothing
-		db := openTestStore(t, path)
-		for id, want := range map[int64]article{3: {Slug: "sama", Status: "publish"}, 7: {Slug: "sama-2", Status: "draft"}} {
-			got, err := readArticle(t.Context(), db, id, false)
-			if err != nil || got.Slug != want.Slug || got.Status != want.Status || got.Body != markdown || got.PublishedAt != "" {
-				t.Fatalf("artikel %d: %+v, err = %v", id, got, err)
-			}
+// PostgreSQL rejects these values. The API must answer before they reach it.
+func TestValuesPostgresCannotStore(t *testing.T) {
+	_, base := testAPI(t)
+	owner := newClient(t, base)
+	owner.login(t)
+	for field, value := range map[string]any{
+		"title": "a\x00b", "body_md": "a\x00b", "summary": "a\x00b", "tags": []string{"a\x00b"}, "published_at": "0000-01-01",
+	} {
+		input := payload{"title": "Judul", "body_md": "Isi", field: value}
+		if body := owner.request(t, "POST", ownerArticles, input, 422).body; !strings.Contains(body, `"`+field+`"`) {
+			t.Errorf("validasi %s: %s", field, body)
 		}
-		db.Close()
+	}
+	for _, slug := range []string{"%00", "%ff", "a%00b", "99999999999999999999", "Tidak%20Sah"} {
+		owner.request(t, "GET", publicArticles+"/"+slug, nil, 404)
 	}
 }

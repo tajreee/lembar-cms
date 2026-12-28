@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -48,10 +47,11 @@ func TestCoverPublication(t *testing.T) {
 	owner.request(t, "PUT", item, input, 422)
 	input["cover"] = ""
 	input["status"] = "draft"
-	execSQL(t, db, "CREATE TRIGGER fail_cover BEFORE DELETE ON article_cover BEGIN SELECT RAISE(ABORT,'uji'); END")
+	execSQL(t, db, `CREATE FUNCTION fail_cover() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'uji'; END $$;
+		CREATE TRIGGER fail_cover BEFORE DELETE ON article_cover FOR EACH ROW EXECUTE FUNCTION fail_cover()`)
 	owner.request(t, "PUT", item, input, 500)
 	reader.request(t, "GET", public, nil, 200)
-	execSQL(t, db, "DROP TRIGGER fail_cover")
+	execSQL(t, db, "DROP TRIGGER fail_cover ON article_cover")
 	delete(input, "cover")
 	owner.request(t, "PUT", item, input, 200)
 	reader.request(t, "GET", public, nil, 404)
@@ -70,7 +70,7 @@ type client struct {
 
 func testAPI(t *testing.T) (*sql.DB, string) {
 	t.Helper()
-	db := openTestStore(t, filepath.Join(t.TempDir(), "test.sqlite"))
+	db := openTestStore(t, testDSN(t))
 	if err := createOwner(db, testPassword); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func newClient(t *testing.T, base string) client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cl := &http.Client{Jar: jar, Transport: &http.Transport{}, Timeout: 10 * time.Second}
+	cl := &http.Client{Jar: jar, Transport: &http.Transport{}, Timeout: time.Minute} // the 32 MiB test is slow under -race
 	t.Cleanup(cl.CloseIdleConnections)
 	return client{cl, base}
 }
@@ -282,14 +282,15 @@ func TestPublicationAndFailedCommit(t *testing.T) {
 	}
 
 	// The UPDATE succeeds inside the transaction, then its deferred FK causes
-	// COMMIT itself to fail. Only this test's private database has the trigger.
-	execSQL(t, db, `CREATE TABLE deferred_probe(owner_id INTEGER REFERENCES owner(id) DEFERRABLE INITIALLY DEFERRED);
-		CREATE TRIGGER fail_commit AFTER UPDATE ON article BEGIN INSERT INTO deferred_probe VALUES (99); END;`)
+	// COMMIT itself to fail. Only this test's private schema has the trigger.
+	execSQL(t, db, `CREATE TABLE deferred_probe(owner_id smallint REFERENCES owner(id) DEFERRABLE INITIALLY DEFERRED);
+		CREATE FUNCTION fail_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO deferred_probe VALUES (99); RETURN NULL; END $$;
+		CREATE TRIGGER fail_commit AFTER UPDATE ON article FOR EACH ROW EXECUTE FUNCTION fail_commit()`)
 	withdraw := payload{"title": "Ditarik", "body_md": "Revisi pribadi", "status": "draft"}
 	owner.request(t, "PUT", ownerPath, withdraw, 500)
 	check("Revisi", revision, true)
 	owner.request(t, "GET", ownerPath, nil, 200).equalsJSON(t, stored(payload{"id": 1, "title": "Revisi", "body_md": revision, "status": "publish"}, kept))
-	execSQL(t, db, "DROP TRIGGER fail_commit")
+	execSQL(t, db, "DROP TRIGGER fail_commit ON article")
 	owner.request(t, "PUT", ownerPath, withdraw, 200)
 	check("Ditarik", "Revisi pribadi", false)
 	owner.request(t, "GET", ownerPath, nil, 200).equalsJSON(t, stored(payload{"id": 1, "title": "Ditarik", "body_md": "Revisi pribadi", "status": "draft"}, kept))

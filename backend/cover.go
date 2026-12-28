@@ -38,10 +38,10 @@ func parseCover(value string) (*coverImage, bool) {
 
 func (c *coverImage) save(ctx context.Context, tx *sql.Tx, id int64) error {
 	if len(c.data) == 0 {
-		_, err := tx.ExecContext(ctx, "DELETE FROM article_cover WHERE article_id=?", id)
+		_, err := tx.ExecContext(ctx, "DELETE FROM article_cover WHERE article_id=$1", id)
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO article_cover(article_id,mime,image) VALUES(?,?,?)
+	_, err := tx.ExecContext(ctx, `INSERT INTO article_cover(article_id,mime,image) VALUES($1,$2,$3)
 		ON CONFLICT(article_id) DO UPDATE SET mime=excluded.mime,image=excluded.image`, id, c.mime, c.data)
 	return err
 }
@@ -60,7 +60,7 @@ func (a *api) cover(public bool) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		query := "SELECT mime,image FROM article_cover JOIN article ON article.id=article_id WHERE article_id=?"
+		query := "SELECT mime,image FROM article_cover JOIN article ON article.id=article_id WHERE article_id=$1"
 		if public {
 			query += " AND status='publish'"
 		}

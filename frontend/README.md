@@ -72,7 +72,7 @@ Jika Microsoft Edge sudah terpasang, gunakan `$env:PLAYWRIGHT_CHANNEL = 'msedge'
 
 Lima uji unit memeriksa batas masukan, keutuhan masukan saat simpan gagal atau sesi berakhir, perubahan yang dikirim, pencarian, tautan, dan pemrosesan Markdown. Delapan belas uji peramban menjalankan sembilan skenario pada desktop 1280 × 840 dan ponsel emulasi 390 × 844.
 
-Verifikasi 28 Desember 2026 menggunakan Node.js 24 dan Edge: 5/5 uji unit dan 18/18 uji peramban lulus. Siklus T7 juga lulus melalui panel, layanan Go, dan SQLite sementara.
+Verifikasi 28 Desember 2026 menggunakan Node.js 24 dan Edge: 5/5 uji unit dan 18/18 uji peramban lulus. Siklus T7 juga lulus melalui panel, layanan Go, dan PostgreSQL sementara.
 
 ## Desain
 

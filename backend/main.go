@@ -22,22 +22,14 @@ func envOr(name, fallback string) string {
 }
 
 func run(args []string) error {
-	if len(args) > 1 || (len(args) == 1 && args[0] != "init-owner" && args[0] != "backup") {
-		return errors.New("gunakan cms [init-owner|backup]")
+	if len(args) > 1 || (len(args) == 1 && args[0] != "init-owner") {
+		return errors.New("gunakan cms [init-owner]")
 	}
-	dbPath := envOr("CMS_DB_PATH", "data/cms.sqlite")
-	db, err := openStore(dbPath)
+	db, err := openStore(os.Getenv("CMS_DATABASE_URL"))
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	if len(args) == 1 && args[0] == "backup" {
-		file, err := backup(db, dbPath, time.Now())
-		if err == nil {
-			log.Printf("Cadangan tersimpan: %s", file)
-		}
-		return err
-	}
 	if len(args) == 1 {
 		if err := createOwner(db, os.Getenv("CMS_OWNER_PASSWORD")); err != nil {
 			return fmt.Errorf("gagal menyiapkan pemilik: %w", err)
@@ -50,7 +42,7 @@ func run(args []string) error {
 		return err
 	}
 	if !exists {
-		return errors.New("jalankan init-owner pada basis data ini terlebih dahulu")
+		log.Print("Pemilik belum ada. Panel belum dapat dimasuki sampai init-owner dijalankan.")
 	}
 	secure, err := strconv.ParseBool(envOr("CMS_COOKIE_SECURE", "false"))
 	if err != nil {

@@ -3,12 +3,17 @@ name: lembar-cms
 services:
   cms:
     image: ${IMAGE_REF:-lembar-cms:local}
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8082}:8080"
     environment:
       TZ: Asia/Jakarta
-    volumes:
-      - data:/data
+      PGHOST: db
+      PGUSER: cms
+      PGDATABASE: cms
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD. See docs/DEPLOYMENT.md.}
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -17,14 +22,37 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    logging:
+    logging: &logging
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
 
+  # No published port: only the cms container can reach the database.
+  # A new major version cannot read this data. Move it with a dump instead.
+  db:
+    image: postgres:18.6-alpine@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b
+    environment:
+      POSTGRES_USER: cms
+      POSTGRES_DB: cms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD. See docs/DEPLOYMENT.md.}
+    volumes:
+      - db:/var/lib/postgresql
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    # Over TCP, because the server that prepares a new volume listens only on a socket.
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "cms", "-d", "cms"]
+      interval: 5s
+      timeout: 3s
+      start_period: 60s
+      start_interval: 1s
+      retries: 5
+    logging: *logging
+
 volumes:
   # External, so `docker compose down --volumes` can never delete the articles.
-  data:
+  db:
     external: true
-    name: lembar-cms-data
+    name: lembar-cms-db

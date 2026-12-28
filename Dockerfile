@@ -10,7 +10,7 @@ WORKDIR /server
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /cms . && mkdir /data
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /cms .
 
 FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 ARG GIT_COMMIT=unknown
@@ -18,11 +18,8 @@ LABEL org.opencontainers.image.title="Lembar CMS" \
       org.opencontainers.image.revision="${GIT_COMMIT}"
 COPY --from=server /cms /usr/local/bin/cms
 COPY --from=panel /panel/dist /srv/panel
-# A new volume takes its owner from this directory.
-COPY --from=server --chown=10001:10001 /data /data
-ENV CMS_ADDR=0.0.0.0:8080 CMS_DB_PATH=/data/cms.sqlite CMS_PANEL_DIR=/srv/panel CMS_COOKIE_SECURE=true
+ENV CMS_ADDR=0.0.0.0:8080 CMS_PANEL_DIR=/srv/panel CMS_COOKIE_SECURE=true
 USER 10001:10001
-VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
   CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1

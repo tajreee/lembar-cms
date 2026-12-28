@@ -48,6 +48,9 @@ func (a *api) publicDetail(w http.ResponseWriter, r *http.Request) {
 	var column, key = "slug", any(r.PathValue("id"))
 	if id, err := strconv.ParseInt(r.PathValue("id"), 10, 64); err == nil {
 		column, key = "id", id
+	} else if !slugPattern.MatchString(r.PathValue("id")) {
+		storeError(w, sql.ErrNoRows)
+		return
 	}
 	item, err := findArticle(r.Context(), a.db, column, key, true)
 	if err != nil {

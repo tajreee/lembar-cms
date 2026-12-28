@@ -46,7 +46,7 @@ func validSlug(slug string) bool {
 
 func slugTaken(ctx context.Context, tx *sql.Tx, slug string, id int64) (bool, error) {
 	var taken bool
-	err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM article WHERE slug=? AND id<>?)", slug, id).Scan(&taken)
+	err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM article WHERE slug=$1 AND id<>$2)", slug, id).Scan(&taken)
 	return taken, err
 }
 
@@ -75,7 +75,7 @@ func cleanTags(input []string) ([]string, bool) {
 		if tag == "" || seen[key] {
 			continue
 		}
-		if utf8.RuneCountInString(tag) > 40 || strings.Contains(tag, ",") {
+		if utf8.RuneCountInString(tag) > 40 || strings.ContainsAny(tag, ",\x00") {
 			return nil, false
 		}
 		seen[key] = true
@@ -85,6 +85,6 @@ func cleanTags(input []string) ([]string, bool) {
 }
 
 func validDate(value string) bool {
-	_, err := time.Parse(time.DateOnly, value)
-	return err == nil
+	date, err := time.Parse(time.DateOnly, value)
+	return err == nil && date.Year() > 0 // PostgreSQL has no year zero
 }

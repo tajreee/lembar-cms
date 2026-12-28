@@ -1,12 +1,12 @@
 # CI/CD dan deployment
 
-Satu image berisi layanan Go dan panel Vue. Artikel tersimpan di volume Docker `lembar-cms-data`. Workflow ada di `.github/workflows/ci.yml`.
+Satu image berisi layanan Go dan panel Vue. Artikel tersimpan di PostgreSQL 18 dalam container terpisah dengan volume Docker `lembar-cms-db`. Workflow ada di `.github/workflows/ci.yml`.
 
 ## Alur GitHub Actions
 
 | Job | Berjalan pada | Isi |
 | --- | --- | --- |
-| Go service | Semua push ke `main` dan pull request | Format, `go vet`, dan uji dengan race detector |
+| Go service | Semua push ke `main` dan pull request | Format, `go vet`, dan uji dengan race detector terhadap PostgreSQL |
 | Vue panel | Sama | Uji unit dan build |
 | Browser | Sama | Playwright untuk desktop dan ponsel, berjalan paralel |
 | Image (amd64 dan arm64) | Sama, setelah semua uji lulus | Build dan `deploy/smoke-test.sh` pada mesin dengan arsitektur yang sama |
@@ -22,26 +22,38 @@ docker build -t lembar-cms:local .
 bash deploy/smoke-test.sh lembar-cms:local
 ```
 
-Untuk menjalankannya, buat volume dan pemilik sekali, lalu buka `http://127.0.0.1:8082`.
+Untuk menjalankannya, siapkan volume, sandi basis data, dan pemilik sekali. Berkas `.env` diabaikan Git.
 
 ```sh
-docker volume create lembar-cms-data
-read -rs CMS_OWNER_PASSWORD && export CMS_OWNER_PASSWORD
-docker run --rm -e CMS_OWNER_PASSWORD -v lembar-cms-data:/data lembar-cms:local init-owner
-unset CMS_OWNER_PASSWORD
+docker volume create lembar-cms-db
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
 docker compose up -d --wait
+read -rs CMS_OWNER_PASSWORD && export CMS_OWNER_PASSWORD
+docker exec -e CMS_OWNER_PASSWORD lembar-cms-cms-1 cms init-owner
+unset CMS_OWNER_PASSWORD
 ```
+
+Panel tersedia di `http://127.0.0.1:8082`. Untuk pengembangan harian, gunakan `compose.dev.yaml` seperti dijelaskan di [backend/README.md](../backend/README.md).
 
 ## Siapkan server
 
 Server Linux memerlukan Docker Engine, Compose v2.20 atau lebih baru, Bash, dan `flock`. Pengguna deploy harus dapat menjalankan Docker. Akses itu setara dengan akses root.
 
-1. Buat direktori khusus, misalnya `/srv/lembar-cms`, yang dimiliki pengguna deploy.
+1. Buat direktori khusus yang dimiliki pengguna deploy, misalnya `/srv/lembar-cms` atau `/home/PENGGUNA/lembar-cms`.
 2. Jika paket GHCR privat, jalankan `docker login ghcr.io` sebagai pengguna deploy dengan token yang hanya memiliki izin `read:packages`.
-3. Buat volume dan pemilik dengan perintah di atas. Ganti `lembar-cms:local` dengan image dari ringkasan workflow.
-4. Pasang reverse proxy HTTPS di depan `127.0.0.1:8082`. Cookie sesi hanya dikirim melalui HTTPS. Izinkan badan permintaan hingga 32 MB agar artikel bergambar dapat disimpan.
+3. Pasang reverse proxy HTTPS di depan `127.0.0.1:8082`. Cookie sesi hanya dikirim melalui HTTPS. Izinkan badan permintaan hingga 32 MB agar artikel bergambar dapat disimpan.
 
 Layanan belum membatasi percobaan masuk. Batasi `POST /api/owner/session` di reverse proxy sebelum membuka panel ke internet, dan gunakan sandi yang panjang.
+
+Deploy pertama membuat volume `lembar-cms-db` dan berkas `db.env` yang berisi sandi basis data acak. Simpan `db.env` bersama direktori itu. Port PostgreSQL tidak dibuka ke luar container.
+
+Setelah deploy pertama berhasil, buat pemilik sekali di server. Sebelum itu, semua percobaan masuk ditolak.
+
+```sh
+read -rs CMS_OWNER_PASSWORD && export CMS_OWNER_PASSWORD
+docker exec -e CMS_OWNER_PASSWORD lembar-cms-cms-1 cms init-owner
+unset CMS_OWNER_PASSWORD
+```
 
 ## Aktifkan deploy
 
@@ -51,7 +63,7 @@ Buka **Settings → Secrets and variables → Actions** di GitHub.
 | --- | --- | --- |
 | Variable | `DEPLOY_HOST` | Nama host atau alamat server |
 | Variable | `DEPLOY_USER` | Pengguna deploy |
-| Variable | `DEPLOY_PATH` | Opsional, bawaan `/srv/lembar-cms` |
+| Variable | `DEPLOY_PATH` | Opsional, bawaan `/srv/lembar-cms`. Harus jalur lengkap, tanpa `~`. |
 | Variable | `DEPLOY_SSH_PORT` | Opsional, bawaan `22` |
 | Variable | `BIND_ADDRESS`, `HTTP_PORT` | Opsional, bawaan `127.0.0.1` dan `8082` |
 | Secret | `DEPLOY_SSH_KEY` | Private key khusus deploy |
@@ -65,15 +77,29 @@ Isi `DEPLOY_HOST` paling akhir karena variabel itu mengaktifkan job Deploy. Untu
 
 ## Cadangan
 
-Setiap deploy menyimpan salinan di `/data/backups` dalam volume, dan sepuluh salinan terbaru dipertahankan. Buat cadangan manual dan salin ke luar server secara berkala, karena cadangan di volume yang sama ikut hilang jika servernya rusak.
+Setiap deploy menyimpan hasil `pg_dump` di direktori `backups/` di sebelah `deploy.sh`, dan sepuluh berkas terbaru dipertahankan. Buat cadangan manual dengan perintah berikut. Salin berkasnya ke luar server secara berkala, karena cadangan di server yang sama ikut hilang jika servernya rusak.
 
 ```sh
-cd /srv/lembar-cms
-docker compose --env-file current.env exec -T cms cms backup
-docker compose --env-file current.env cp cms:/data/backups ./backups
+bash /srv/lembar-cms/backup.sh
 ```
 
-Untuk memulihkan, hentikan layanan, ganti `/data/cms.sqlite` dengan salah satu cadangan yang dimiliki UID 10001, lalu jalankan layanan lagi.
+Untuk memulihkan, jalankan perintah ini dari direktori deploy. Seluruh isi basis data diganti dengan isi cadangan.
+
+```sh
+alias lembar='docker compose --env-file db.env --env-file current.env'
+lembar stop cms
+lembar exec -T db pg_restore -U cms -d cms --clean --if-exists --single-transaction < backups/NAMA.dump
+lembar start cms
+```
+
+Jika volume hilang, deploy sengaja berhenti agar CMS tidak diam-diam mulai dengan basis data kosong. Buat volumenya, jalankan basis datanya, lalu pulihkan cadangan.
+
+```sh
+docker volume create lembar-cms-db
+lembar up -d --wait
+```
+
+Pembaruan minor PostgreSQL cukup dengan mengganti image di `compose.yaml`. Versi mayor baru tidak dapat membaca volume lama. Pindahkan datanya dengan cadangan dan pemulihan.
 
 ## Hubungkan portofolio
 

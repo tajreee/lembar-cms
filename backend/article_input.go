@@ -46,6 +46,13 @@ func (input articleInput) validate() (articleChanges, map[string]string) {
 	if strings.TrimSpace(changes.Body) == "" {
 		fields["body_md"] = "Isi artikel wajib diisi."
 	}
+	// PostgreSQL text cannot hold a NUL character.
+	if strings.ContainsRune(changes.Title, 0) {
+		fields["title"] = "Judul memuat karakter yang tidak didukung."
+	}
+	if strings.ContainsRune(changes.Body, 0) {
+		fields["body_md"] = "Isi artikel memuat karakter yang tidak didukung."
+	}
 	if input.Status != nil {
 		var status string
 		if err := json.Unmarshal(input.Status, &status); err != nil || (status != "draft" && status != "publish") {
@@ -65,6 +72,9 @@ func (input articleInput) validate() (articleChanges, map[string]string) {
 		summary := strings.Join(strings.Fields(*input.Summary), " ")
 		if utf8.RuneCountInString(summary) > 300 {
 			fields["summary"] = "Ringkasan maksimal 300 karakter."
+		}
+		if strings.ContainsRune(summary, 0) {
+			fields["summary"] = "Ringkasan memuat karakter yang tidak didukung."
 		}
 		changes.Summary = &summary
 	}

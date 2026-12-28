@@ -2,12 +2,12 @@
 
 ## Project Structure
 
-This personal CMS (Lembar) publishes articles to the owner's portfolio. It has a Go and SQLite service, a Vue panel, and Indonesian-language planning documents.
+This personal CMS (Lembar) publishes articles to the owner's portfolio. It has a Go and PostgreSQL service, a Vue panel, and Indonesian-language planning documents.
 
 - [PRD.md](PRD.md) defines the product scope, including a single owner who publishes articles for multiple applications.
 - [SPEC.md](SPEC.md) describes features F1–F5 through user stories, edge cases, and acceptance criteria.
-- [TASKS.md](TASKS.md) breaks implementation into tasks T1–T7. Check each task’s dependencies before starting work on the Go service, SQLite storage, or Vue panel.
-- [backend/](backend/README.md) holds the Go service, the HTTP contract, and its tests. `migrate.go` upgrades older databases on startup.
+- [TASKS.md](TASKS.md) breaks implementation into tasks T1–T7. Check each task’s dependencies before starting work on the Go service, PostgreSQL storage, or Vue panel.
+- [backend/](backend/README.md) holds the Go service, the HTTP contract, and its tests. `schema.sql` creates missing tables on startup.
 - [frontend/](frontend/README.md) holds the Vue panel with unit and browser tests.
 - [design/](design/README.md) holds the FigCraft prototype. The `v2` pages match the current panel.
 - [tests/](tests/README.md) holds the T7 publication check against two API clients.
@@ -15,7 +15,7 @@ This personal CMS (Lembar) publishes articles to the owner's portfolio. It has a
 
 ## Development Commands
 
-Run `go run .` and `go test ./...` in `backend/`. Run `npm ci`, `npm run dev`, `npm test`, and `npm run test:e2e` in `frontend/`. Run `bash deploy/smoke-test.sh IMAGE` after changing the Dockerfile. Set `PLAYWRIGHT_CHANNEL=msedge` to use an installed Edge. Use `rg -n '^## (F[0-9]+|T[0-9]+) -' SPEC.md TASKS.md` from the root to locate feature and task headings.
+Start PostgreSQL with `docker compose -f compose.dev.yaml up -d --wait`, then run `go run .` and `go test ./...` in `backend/` with the variables from [backend/README.md](backend/README.md). Run `npm ci`, `npm run dev`, `npm test`, and `npm run test:e2e` in `frontend/`. Run `bash deploy/smoke-test.sh IMAGE` after changing the Dockerfile. Set `PLAYWRIGHT_CHANNEL=msedge` to use an installed Edge. Use `rg -n '^## (F[0-9]+|T[0-9]+) -' SPEC.md TASKS.md` from the root to locate feature and task headings.
 
 ## Style and Naming
 

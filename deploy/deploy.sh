@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs on the server. Backs up the articles, starts the new image, and returns
-# to the previous one when the new image does not become healthy.
+# to the previous one when the new image does not become healthy. The first run
+# also creates the database volume and its password.
 set -Eeuo pipefail
 umask 077
 
@@ -17,12 +18,26 @@ cd -- "$root"
 [[ -f incoming-compose.yaml ]] || die 'incoming-compose.yaml is missing.'
 exec 9>.deploy.lock
 flock -w 300 9 || die 'Another deployment is still running.'
-docker volume inspect lembar-cms-data >/dev/null 2>&1 || die 'Create the lembar-cms-data volume and the owner first. See docs/DEPLOYMENT.md.'
+docker info >/dev/null 2>&1 || die "The user $(id -un) cannot use Docker. See docs/DEPLOYMENT.md."
+
+# The password works only with the volume it was created with, so a missing half
+# is an accident to repair, not a reason to start again with an empty database.
+volume=lembar-cms-db
+if docker volume inspect "$volume" >/dev/null 2>&1; then
+    [[ -f db.env ]] || die "The volume $volume exists, but $root/db.env with its password is missing."
+else
+    [[ ! -f current.env ]] || die "The volume $volume is missing on a server that was already deployed. See docs/DEPLOYMENT.md."
+    if [[ ! -f db.env ]]; then
+        printf 'POSTGRES_PASSWORD=%s\n' "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" > db.env
+    fi
+    docker volume create "$volume" >/dev/null
+fi
 
 compose() {
     local env_file=$1 file=$2
     shift 2
-    env -u IMAGE_REF -u BIND_ADDRESS -u HTTP_PORT docker compose --project-directory "$root" --env-file "$env_file" -f "$file" "$@"
+    env -u IMAGE_REF -u BIND_ADDRESS -u HTTP_PORT -u POSTGRES_PASSWORD \
+        docker compose --project-directory "$root" --env-file db.env --env-file "$env_file" -f "$file" "$@"
 }
 
 printf 'IMAGE_REF=%s\nBIND_ADDRESS=%s\nHTTP_PORT=%s\n' "$image_ref" "$bind_address" "$http_port" > incoming.env
@@ -32,7 +47,7 @@ compose incoming.env incoming-compose.yaml pull
 had_current=false
 if [[ -f current.env && -f compose.yaml ]]; then
     had_current=true
-    compose current.env compose.yaml exec -T cms cms backup || die 'Backup failed. Nothing was changed.'
+    bash backup.sh || die 'Backup failed. Nothing was changed.'
 fi
 
 if ! compose incoming.env incoming-compose.yaml up -d --pull never --wait --wait-timeout 120; then

@@ -5,58 +5,85 @@ import (
 	"database/sql"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"net/url"
 	"os"
-	"path/filepath"
-	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"golang.org/x/crypto/bcrypt"
-	_ "modernc.org/sqlite"
 )
 
 //go:embed schema.sql
 var schema string
 
-func openStore(path string) (*sql.DB, error) {
-	path, err := filepath.Abs(path)
+// writeLock is the advisory lock that lets one transaction write at a time.
+const writeLock = 0x4c656d626172
+
+// openStore connects and creates missing tables. An empty dsn reads the
+// standard PGHOST, PGUSER, PGPASSWORD and PGDATABASE variables.
+func openStore(dsn string) (*sql.DB, error) {
+	if dsn == "" && os.Getenv("PGHOST") == "" {
+		return nil, errors.New("isi CMS_DATABASE_URL atau PGHOST")
+	}
+	config, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return nil, err
-	}
-	uriPath := filepath.ToSlash(path)
-	if !strings.HasPrefix(uriPath, "/") {
-		uriPath = "/" + uriPath // Windows drive letter in a file URI
-	}
-	dsn := url.URL{Scheme: "file", Path: uriPath, RawQuery: "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate"}
-	db, err := sql.Open("sqlite", dsn.String())
-	if err != nil {
-		return nil, err
-	}
-	if _, err := db.Exec(schema); err != nil {
+	db := stdlib.OpenDB(*config)
+	db.SetMaxOpenConns(10)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := createSchema(ctx, db); err != nil {
 		db.Close()
-		return nil, err
-	}
-	if err := migrate(context.Background(), db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("migrasi: %w", err)
+		return nil, fmt.Errorf("basis data: %w", err)
 	}
 	return db, nil
 }
 
+func createSchema(ctx context.Context, db *sql.DB) error {
+	tx, err := beginWrite(ctx, db)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, schema); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// beginWrite waits for other writers, so a slug that was checked stays free
+// until this transaction ends. Readers never wait.
+func beginWrite(ctx context.Context, db *sql.DB) (*sql.Tx, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", int64(writeLock)); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	return tx, nil
+}
+
 func createOwner(db *sql.DB, password string) error {
 	if password == "" {
-		return fmt.Errorf("sandi wajib diisi")
+		return errors.New("sandi wajib diisi")
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return err
 	}
-	_, err = db.Exec("INSERT INTO owner (id,password_hash) VALUES (1,?)", string(hash))
-	return err
+	result, err := db.Exec("INSERT INTO owner (id,password_hash) VALUES (1,$1) ON CONFLICT (id) DO NOTHING", string(hash))
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return errors.Join(errors.New("pemilik sudah ada, sandi lama tetap berlaku"), err)
+	}
+	return nil
 }
 
 type article struct {
@@ -73,17 +100,19 @@ type article struct {
 	ReadingMinutes int      `json:"reading_minutes"`
 }
 
-const articleFields = `id,COALESCE(slug,''),title,summary,tags,status,published_at,updated_at,reading_minutes,
+const articleFields = `id,slug,title,summary,tags::text,status,COALESCE(to_char(published_at,'YYYY-MM-DD'),''),updated_at,reading_minutes,
 	EXISTS(SELECT 1 FROM article_cover WHERE article_id=article.id)`
 
 // scan reads articleFields, then any extra columns the query selected.
 func (a *article) scan(row interface{ Scan(...any) error }, public bool, extra ...any) error {
 	var tags string
+	var updated time.Time
 	var hasCover bool
 	if err := row.Scan(append([]any{&a.ID, &a.Slug, &a.Title, &a.Summary, &tags, &a.Status,
-		&a.PublishedAt, &a.UpdatedAt, &a.ReadingMinutes, &hasCover}, extra...)...); err != nil {
+		&a.PublishedAt, &updated, &a.ReadingMinutes, &hasCover}, extra...)...); err != nil {
 		return err
 	}
+	a.UpdatedAt = updated.UTC().Format(time.RFC3339)
 	if public {
 		a.Status = ""
 	}
@@ -96,7 +125,7 @@ func (a *article) scan(row interface{ Scan(...any) error }, public bool, extra .
 func listArticles(ctx context.Context, db *sql.DB, public bool) ([]article, error) {
 	query := "SELECT " + articleFields + " FROM article ORDER BY id DESC"
 	if public {
-		query = "SELECT " + articleFields + " FROM article WHERE status='publish' ORDER BY published_at DESC, id DESC"
+		query = "SELECT " + articleFields + " FROM article WHERE status='publish' ORDER BY published_at DESC NULLS LAST, id DESC"
 	}
 	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
@@ -123,7 +152,7 @@ func readArticle(ctx context.Context, db articleReader, id int64, public bool) (
 }
 
 func findArticle(ctx context.Context, db articleReader, column string, key any, public bool) (article, error) {
-	query := "SELECT " + articleFields + ",body_md FROM article WHERE " + column + "=?"
+	query := "SELECT " + articleFields + ",body_md FROM article WHERE " + column + "=$1"
 	if public {
 		query += " AND status='publish'"
 	}
@@ -133,7 +162,7 @@ func findArticle(ctx context.Context, db articleReader, column string, key any, 
 }
 
 func saveArticle(ctx context.Context, db *sql.DB, id int64, changes articleChanges) (article, error) {
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, db)
 	if err != nil {
 		return article{}, err
 	}
@@ -143,25 +172,25 @@ func saveArticle(ctx context.Context, db *sql.DB, id int64, changes articleChang
 		return article{}, err
 	}
 	now := time.Now()
-	today, updated := now.Format(time.DateOnly), now.UTC().Format(time.RFC3339)
 	minutes := readingMinutes(changes.Body)
 	var row *sql.Row
 	if id == 0 {
-		// Consumers may keep an ID, so the ID of a deleted article is never reused.
-		row = tx.QueryRowContext(ctx, `INSERT INTO article(id,owner_id,title,body_md,status,slug,summary,tags,published_at,updated_at,reading_minutes)
-			VALUES ((SELECT COALESCE(MAX(id),0)+1 FROM (SELECT id FROM article UNION ALL SELECT id FROM deleted_article)),
-			1,?,?,COALESCE(?,'draft'),?,COALESCE(?,''),COALESCE(?,'[]'),COALESCE(?,''),?,?) RETURNING id`,
-			changes.Title, changes.Body, changes.Status, slug, changes.Summary, changes.Tags, changes.PublishedAt, updated, minutes)
+		row = tx.QueryRowContext(ctx, `INSERT INTO article(owner_id,title,body_md,status,slug,summary,tags,published_at,updated_at,reading_minutes)
+			VALUES (1,$1,$2,COALESCE($3::text,'draft'),$4,COALESCE($5::text,''),COALESCE($6::text,'[]')::jsonb,NULLIF($7::text,'')::date,$8,$9)
+			RETURNING id`,
+			changes.Title, changes.Body, changes.Status, slug, changes.Summary, changes.Tags, changes.PublishedAt, now, minutes)
 	} else {
-		row = tx.QueryRowContext(ctx, `UPDATE article SET title=?,body_md=?,status=COALESCE(?,status),slug=COALESCE(?,slug),
-			summary=COALESCE(?,summary),tags=COALESCE(?,tags),published_at=COALESCE(?,published_at),updated_at=?,reading_minutes=?
-			WHERE id=? RETURNING id`,
-			changes.Title, changes.Body, changes.Status, slug, changes.Summary, changes.Tags, changes.PublishedAt, updated, minutes, id)
+		row = tx.QueryRowContext(ctx, `UPDATE article SET title=$1,body_md=$2,status=COALESCE($3::text,status),slug=COALESCE($4::text,slug),
+			summary=COALESCE($5::text,summary),tags=COALESCE($6::text::jsonb,tags),
+			published_at=CASE WHEN $7::text IS NULL THEN published_at ELSE NULLIF($7::text,'')::date END,
+			updated_at=$8,reading_minutes=$9
+			WHERE id=$10 RETURNING id`,
+			changes.Title, changes.Body, changes.Status, slug, changes.Summary, changes.Tags, changes.PublishedAt, now, minutes, id)
 	}
 	if err := row.Scan(&id); err != nil {
 		return article{}, err
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE article SET published_at=? WHERE id=? AND status='publish' AND published_at=''", today, id); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE article SET published_at=$1::text::date WHERE id=$2 AND status='publish' AND published_at IS NULL", now.Format(time.DateOnly), id); err != nil {
 		return article{}, err
 	}
 	if changes.Cover != nil {
@@ -193,16 +222,5 @@ func chooseSlug(ctx context.Context, tx *sql.Tx, id int64, changes articleChange
 }
 
 func deleteArticle(ctx context.Context, db *sql.DB, id int64) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := tx.QueryRowContext(ctx, "DELETE FROM article WHERE id=? RETURNING id", id).Scan(&id); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO deleted_article(id) VALUES(?)", id); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return db.QueryRowContext(ctx, "DELETE FROM article WHERE id=$1 RETURNING id", id).Scan(&id)
 }
