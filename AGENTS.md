@@ -11,10 +11,11 @@ This personal CMS (Lembar) publishes articles to the owner's portfolio. It has a
 - [frontend/](frontend/README.md) holds the Vue panel with unit and browser tests.
 - [design/](design/README.md) holds the FigCraft prototype. The `v2` pages match the current panel.
 - [tests/](tests/README.md) holds the T7 publication check against two API clients.
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) describes the container, GitHub Actions, and server setup.
 
 ## Development Commands
 
-Run `go run .` and `go test ./...` in `backend/`. Run `npm ci`, `npm run dev`, `npm test`, and `npm run test:e2e` in `frontend/`. Set `PLAYWRIGHT_CHANNEL=msedge` to use an installed Edge. Use `rg -n '^## (F[0-9]+|T[0-9]+) -' SPEC.md TASKS.md` from the root to locate feature and task headings.
+Run `go run .` and `go test ./...` in `backend/`. Run `npm ci`, `npm run dev`, `npm test`, and `npm run test:e2e` in `frontend/`. Run `bash deploy/smoke-test.sh IMAGE` after changing the Dockerfile. Set `PLAYWRIGHT_CHANNEL=msedge` to use an installed Edge. Use `rg -n '^## (F[0-9]+|T[0-9]+) -' SPEC.md TASKS.md` from the root to locate feature and task headings.
 
 ## Style and Naming
 
@@ -26,4 +27,4 @@ Use the acceptance criteria of the affected feature and task as the test plan. F
 
 ## Commits and Pull Requests
 
-This checkout has no Git history to establish a commit convention. Use a short, imperative subject such as `Filter article reads by publish status`. In a pull request, reference the relevant feature or task, describe the observable change, and record which acceptance criteria you verified.
+Use a short, imperative subject such as `Filter article reads by publish status`. In a pull request, reference the relevant feature or task, describe the observable change, and record which acceptance criteria you verified.

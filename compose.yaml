@@ -1,0 +1,30 @@
+name: lembar-cms
+
+services:
+  cms:
+    image: ${IMAGE_REF:-lembar-cms:local}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8082}:8080"
+    environment:
+      TZ: Asia/Jakarta
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  # External, so `docker compose down --volumes` can never delete the articles.
+  data:
+    external: true
+    name: lembar-cms-data

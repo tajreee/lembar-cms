@@ -1,0 +1,11 @@
+**
+!backend/*.go
+!backend/go.mod
+!backend/go.sum
+!backend/schema.sql
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/vite.config.js
+!frontend/src/**
+!frontend/public/**

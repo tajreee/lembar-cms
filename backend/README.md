@@ -38,7 +38,10 @@ go build -o cms.exe .
 | `CMS_DB_PATH` | `data/cms.sqlite` | Jalur relatif terhadap direktori kerja atau jalur absolut. Gunakan lokasi yang sama saat inisialisasi dan setiap kali menjalankan layanan. |
 | `CMS_ADDR` | `127.0.0.1:8080` | Alamat dan port untuk HTTP. |
 | `CMS_COOKIE_SECURE` | `false` | Setel ke `true` saat proxy melayani panel melalui HTTPS agar peramban hanya mengirim cookie melalui HTTPS. |
+| `CMS_PANEL_DIR` | — | Direktori hasil build panel. Jika diisi, layanan juga menyajikan panel di `/`. |
 | `CMS_OWNER_PASSWORD` | — | Sandi khusus perintah `init-owner`. |
+
+`go run . backup` menyimpan salinan basis data di direktori `backups` di sebelah berkas SQLite, juga saat layanan berjalan. `GET /healthz` memeriksa layanan dan basis data. Panduan container dan CI/CD ada di [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md).
 
 Jalankan satu instans layanan per berkas SQLite. Arahkan proxy `/api` pada origin panel Vue ke layanan ini. Cookie sesi berlaku selama 12 jam dengan atribut `HttpOnly`, `SameSite=Strict`, dan path `/api/owner`. Keluar mencabut sesi tersebut. Restart layanan mengakhiri semua sesi. Pemilik dapat masuk kembali dan membuka artikel yang sudah tersimpan.
 
