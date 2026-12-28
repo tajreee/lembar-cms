@@ -84,16 +84,22 @@ jobs:
           path: frontend/test-results
           retention-days: 7
 
+  # Each image is built and tested on its own architecture, without emulation.
   image:
-    name: Container image
+    name: Image (${{ matrix.arch }})
     needs: [backend, panel, browser]
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     permissions:
       contents: read
       packages: write
-    outputs:
-      ref: ${{ steps.publish.outputs.ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,8 +111,10 @@ jobs:
           load: true
           tags: lembar-cms:tested
           build-args: GIT_COMMIT=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+      - name: Check the architecture
+        run: test "$(docker image inspect lembar-cms:tested --format '{{.Architecture}}')" = "${{ matrix.arch }}"
       - run: bash deploy/smoke-test.sh lembar-cms:tested
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -115,18 +123,42 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       # Pushes the image that passed the smoke test, without building it again.
-      - name: Publish the tested image
-        id: publish
+      - name: Push the tested image
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          REPOSITORY: ${{ github.repository }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          tag="ghcr.io/${REPOSITORY,,}:sha-${GITHUB_SHA::12}-$ARCH"
+          docker tag lembar-cms:tested "$tag"
+          docker push "$tag"
+
+  publish:
+    name: Publish
+    needs: image
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    outputs:
+      ref: ${{ steps.publish.outputs.ref }}
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # One name for both architectures; Docker picks the one that fits the server.
+      - name: Combine the tested images
+        id: publish
         env:
           REPOSITORY: ${{ github.repository }}
         run: |
           image="ghcr.io/${REPOSITORY,,}"
-          docker tag lembar-cms:tested "$image:sha-${GITHUB_SHA::12}"
-          docker tag lembar-cms:tested "$image:latest"
-          docker push "$image:sha-${GITHUB_SHA::12}"
-          docker push "$image:latest"
-          digest=$(docker buildx imagetools inspect "$image:sha-${GITHUB_SHA::12}" --format '{{.Manifest.Digest}}')
+          tag="$image:sha-${GITHUB_SHA::12}"
+          docker buildx imagetools create --tag "$tag" --tag "$image:latest" "$tag-amd64" "$tag-arm64"
+          digest=$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')
           [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "ref=$image@$digest" >> "$GITHUB_OUTPUT"
           echo "Image: \`$image@$digest\`" >> "$GITHUB_STEP_SUMMARY"
@@ -134,7 +166,7 @@ jobs:
   # Skipped until the DEPLOY_HOST repository variable exists.
   deploy:
     name: Deploy
-    needs: image
+    needs: publish
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_HOST != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -155,7 +187,7 @@ jobs:
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/srv/lembar-cms' }}
           BIND_ADDRESS: ${{ vars.BIND_ADDRESS || '127.0.0.1' }}
           HTTP_PORT: ${{ vars.HTTP_PORT || '8082' }}
-          IMAGE_REF: ${{ needs.image.outputs.ref }}
+          IMAGE_REF: ${{ needs.publish.outputs.ref }}
         run: |
           [[ $DEPLOY_PATH =~ ^/[A-Za-z0-9_./-]+$ ]] || { echo 'DEPLOY_PATH must be a simple absolute path.' >&2; exit 1; }
           umask 077

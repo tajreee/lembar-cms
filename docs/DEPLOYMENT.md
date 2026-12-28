@@ -9,7 +9,8 @@ Satu image berisi layanan Go dan panel Vue. Artikel tersimpan di volume Docker `
 | Go service | Semua push ke `main` dan pull request | Format, `go vet`, dan uji dengan race detector |
 | Vue panel | Sama | Uji unit dan build |
 | Browser | Sama | Playwright untuk desktop dan ponsel, berjalan paralel |
-| Container image | Sama, setelah semua uji lulus | Build dan `deploy/smoke-test.sh`. Pada `main`, image yang lulus uji dikirim ke `ghcr.io/PEMILIK/REPO`. |
+| Image (amd64 dan arm64) | Sama, setelah semua uji lulus | Build dan `deploy/smoke-test.sh` pada mesin dengan arsitektur yang sama |
+| Publish | `main` | Menggabungkan kedua image di `ghcr.io/PEMILIK/REPO`. Docker memilih arsitektur yang sesuai dengan server. |
 | Deploy | `main`, jika variabel `DEPLOY_HOST` terisi | Mengirim image ke server melalui SSH |
 
 Mengirim image memakai `GITHUB_TOKEN` bawaan, jadi tidak perlu secret tambahan. Job Deploy dilewati sampai server disiapkan.
